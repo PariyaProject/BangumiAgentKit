@@ -10,11 +10,14 @@ reason remains unknown. The run and its source evidence are recorded in the
 For a future separately reviewed workload, use the same ordered list of CLI
 configuration overrides for `inspectCodexMcpStartup` and the final CLI
 invocation. `codexMcpToolLimitsOverride` emits one inline TOML table, preserving
-each full tool name as a literal key. The metadata helper returns the digest of
+each full tool name as a literal key. Await the metadata helper to get the digest of
 the ordered list, the CLI version on success, and a closed result code. A
 missing CLI, invalid metadata, unsupported flag, timeout or output overflow
 returns unavailable. Treat rejected or unavailable metadata as insufficient
-evidence for a future claim. Preserve the existing requirements for isolated
+evidence for a future claim. The helper uses an owned POSIX process group and
+stops it on timeout or output overflow, including wrappers that ignore
+SIGTERM. The deadline is 15 seconds with a bounded 250 ms cleanup wait. The
+helper returns unavailable on Windows. Preserve the existing requirements for isolated
 execution, the exact exposed tools and independent source evidence.
 
 Run the exact historical override regression with an installed Codex CLI:
@@ -36,8 +39,8 @@ unavailable cases without relying on the installed alpha in CI.
 
 After a failed future process, first publish its branded observation outside
 the execution directory. Pass the observation and publication outcome to
-`terminalMcpObservation`, which uses the existing Harness normalizer. Unknown
-counts remain null. A complete stream still needs the workload's semantic
+`terminalMcpObservation`, which uses the existing Harness normalizer. A missing
+reported byte total stays null even when the observer retains a prefix. A complete stream still needs the workload's semantic
 verdict, so an observation never admits a positive result. The offline test
 passes the normalized result through the actual Harness result command with a
 simulated control plane. It reproduces the rejected counter name and verifies

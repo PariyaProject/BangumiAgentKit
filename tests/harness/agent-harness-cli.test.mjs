@@ -11229,7 +11229,7 @@ test('offline terminal observation survives cleanup and actual Harness acknowled
     const { claimId } = JSON.parse(claimed.stdout);
     const observation = observeAgentMcpFailure({
       expected: { server: 'bgk_native_relation_safety', calls: profile.calls },
-      processResult: { exitCode: 1, stdoutBytes: 0, stderrBytes: 158 },
+      processResult: { exitCode: 1, stdout: '{"type":"thread.started"}\n', stderrBytes: 158 },
       stage: 'inspection',
     });
     publishAgentMcpFailure(observation, { directory, executionDirectory });
@@ -11254,6 +11254,7 @@ test('offline terminal observation survives cleanup and actual Harness acknowled
     assert.equal(terminal.retry_allowed, false);
     assert.equal(terminal.disposition.reportWritten, false);
     assert.deepEqual(terminal.disposition.failureDiagnostics, diagnostics);
+    assert.equal(terminal.disposition.failureDiagnostics.counters.codexStdoutBytes, null);
     assert(fs.readFileSync(retained).equals(firstBytes));
   } finally {
     environment.cleanup();

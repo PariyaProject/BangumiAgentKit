@@ -50,9 +50,26 @@ test('observation failures round-trip through the canonical Harness terminal sch
     assert.deepEqual(normalizeAgentMcpProfileDiagnostics(terminal), terminal);
     assert.equal(terminal.reasonCode, reason);
     assert.equal(terminal.checks.diagnosticPublished, published);
+    assert.equal(terminal.counters.codexStdoutBytes, observation.process.reportedStdoutBytes);
     assert.equal(terminal.counters.shellCalls, null);
     assert.equal(terminal.counters.codexMcpToolEvents, null);
     assert(!Object.hasOwn(terminal.counters, 'shellToolCalls'));
+  }
+});
+
+test('unknown stdout totals stay null even when a prefix was retained', () => {
+  const prefix = '{"type":"thread.started"}\n';
+  for (const [stdout, reported] of [
+    [prefix, undefined],
+    ['', 0],
+    [prefix, 300],
+  ]) {
+    const observation = observe({ exitCode: 1, stdout, stdoutBytes: reported });
+    assert.equal(observation.process.retainedStdoutBytes, Buffer.byteLength(stdout));
+    assert.equal(
+      terminalMcpObservation(observation, { diagnosticPublished: true }).counters.codexStdoutBytes,
+      reported ?? null,
+    );
   }
 });
 

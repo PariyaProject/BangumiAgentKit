@@ -1,8 +1,63 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 const MAX_CONFIG_BYTES = 65536;
 const MAX_OUTPUT_BYTES = 65536;
+const MAX_TIMEOUT_MS = 15000;
+const CLEANUP_TIMEOUT_MS = 250;
+
+function readStartupMetadata(args, { cwd, env, timeoutMs }) {
+  return new Promise((resolve) => {
+    const child = spawn('codex', args, {
+      cwd,
+      env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stdout = [];
+    let bytes = 0;
+    let stopping = false;
+    let cleanupTimeout;
+    const finish = (metadata) => {
+      clearTimeout(deadline);
+      clearTimeout(cleanupTimeout);
+      resolve(metadata);
+    };
+    const stop = () => {
+      if (stopping) return;
+      stopping = true;
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // Return unavailable if the operating system cannot terminate the owned group.
+        }
+      }
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
+      cleanupTimeout = setTimeout(() => finish(null), CLEANUP_TIMEOUT_MS);
+    };
+    const deadline = setTimeout(stop, timeoutMs);
+    const count = (chunk) => {
+      bytes += chunk.length;
+      if (bytes > MAX_OUTPUT_BYTES) stop();
+    };
+    child.stdout.on('data', (chunk) => {
+      count(chunk);
+      if (!stopping) stdout.push(chunk);
+    });
+    child.stderr.on('data', count);
+    child.stdout.once('error', stop);
+    child.stderr.once('error', stop);
+    child.once('error', stop);
+    child.once('close', (status, signal) => {
+      finish(
+        stopping || signal ? null : { status, stdout: Buffer.concat(stdout).toString('utf8') },
+      );
+    });
+  });
+}
 
 /** Use one TOML table to preserve dotted tool names as literal keys. */
 export function codexMcpToolLimitsOverride(server, names, limit) {
@@ -26,7 +81,10 @@ export function codexMcpToolLimitsOverride(server, names, limit) {
 }
 
 /** Caller-owned startup overrides only. This command never invokes Codex exec. */
-export function inspectCodexMcpStartup(overrides, { cwd, env } = {}) {
+export async function inspectCodexMcpStartup(
+  overrides,
+  { cwd, env, timeoutMs = MAX_TIMEOUT_MS } = {},
+) {
   if (
     !Array.isArray(overrides) ||
     overrides.length < 1 ||
@@ -40,6 +98,8 @@ export function inspectCodexMcpStartup(overrides, { cwd, env } = {}) {
     Buffer.byteLength(JSON.stringify(overrides)) > MAX_CONFIG_BYTES
   )
     throw new TypeError('MCP_STARTUP_OVERRIDES_INVALID');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)
+    throw new TypeError('MCP_STARTUP_TIMEOUT_INVALID');
 
   const configSha256 = createHash('sha256').update(JSON.stringify(overrides)).digest('hex');
   const result = (reason, cliVersion = null) => ({
@@ -48,24 +108,22 @@ export function inspectCodexMcpStartup(overrides, { cwd, env } = {}) {
     configSha256,
     cliVersion,
   });
-  const metadata = spawnSync(
-    'codex',
-    [
-      'app-server',
-      '--print-startup-config',
-      '--strict-config',
-      ...overrides.flatMap((override) => ['--config', override]),
-    ],
-    {
-      cwd,
-      env,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 15000,
-      maxBuffer: MAX_OUTPUT_BYTES,
-    },
-  );
-  if (metadata.error || metadata.signal) return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
+  if (process.platform === 'win32') return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
+  let metadata;
+  try {
+    metadata = await readStartupMetadata(
+      [
+        'app-server',
+        '--print-startup-config',
+        '--strict-config',
+        ...overrides.flatMap((override) => ['--config', override]),
+      ],
+      { cwd, env, timeoutMs },
+    );
+  } catch {
+    return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
+  }
+  if (metadata === null) return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
   let payload;
   try {
     payload = JSON.parse(metadata.stdout);

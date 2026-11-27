@@ -23,8 +23,8 @@ try {
     codexMcpToolLimitsOverride(RELATION_MODEL_SERVER_ID, RELATION_MODEL_PROFILE.toolNames, 12000),
   ];
   const opts = { cwd: directory, env: relationModelEnvironment() };
-  const rejected = inspectCodexMcpStartup(original, opts);
-  const accepted = inspectCodexMcpStartup(inline, opts);
+  const rejected = await inspectCodexMcpStartup(original, opts);
+  const accepted = await inspectCodexMcpStartup(inline, opts);
   process.stdout.write(JSON.stringify({ rejected, accepted }) + '\n');
   assert.equal(rejected.reason, 'STRICT_STARTUP_CONFIG_REJECTED');
   assert.equal(accepted.accepted, true);

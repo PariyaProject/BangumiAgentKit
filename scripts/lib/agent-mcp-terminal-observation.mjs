@@ -1,4 +1,4 @@
-import { agentMcpExecutionDiagnostics } from './agent-mcp-execution.mjs';
+import { normalizeAgentMcpProfileDiagnostics } from './agent-mcp-profile-claims.mjs';
 import { isProducedFailureObservation } from './agent-mcp-failure-observation.mjs';
 
 const PROCESS_FAILURES = new Map([
@@ -27,30 +27,26 @@ export function terminalMcpObservation(observation, { diagnosticPublished }) {
             : null);
   // Complete successful streams need their own semantic/source/answer verdict.
   if (reason === null) return null;
-  return agentMcpExecutionDiagnostics(reason, {
-    execution: {
-      exitCode: process.exitCode,
-      failed: process.reason !== null || process.exitCode !== 0,
-      processFacts: {
-        spawned:
-          process.reason === 'spawn_failed' ? false : process.exitCode === null ? null : true,
-        timedOut: process.reason === 'timeout',
-        outputLimitExceeded: process.reason === 'output_limit',
-        stdoutBytes: process.reportedStdoutBytes,
-        stderrBytes: process.reportedStderrBytes,
-      },
-    },
-    parsed: { parsed: stream.status === 'complete' },
-    events: {
+  return normalizeAgentMcpProfileDiagnostics({
+    schemaVersion: 1,
+    reasonCode: reason,
+    checks: {
+      diagnosticPublished,
+      codexExecutionSucceeded: process.reason === null && process.exitCode === 0,
       eventStreamComplete: stream.status === 'complete',
-      turnCompleted: stream.status === 'complete',
-      // Calls are deduplicated and bounded by the observer; their length is not an event count.
-      codexMcpToolEventCount: null,
-      codexErrorItemCount: stream.status === 'complete' ? stream.errorItems : null,
-      nonMcpToolEventCount: stream.status === 'complete' ? stream.nonMcpItems : null,
-      mcpToolErrorResultCount: null,
-      shellToolCallCount: null,
+      ...(process.exitCode !== null || process.reason === 'spawn_failed'
+        ? { processSpawned: process.reason !== 'spawn_failed' }
+        : {}),
+      processTimedOut: process.reason === 'timeout',
+      outputLimitExceeded: process.reason === 'output_limit',
     },
-    checks: { diagnosticPublished },
+    counters: {
+      processExitCode: process.exitCode !== null && process.exitCode >= 0 ? process.exitCode : null,
+      // Retained bytes and deduplicated observer summaries do not establish process totals.
+      codexStdoutBytes: process.reportedStdoutBytes,
+      codexStderrBytes: process.reportedStderrBytes,
+      codexMcpToolEvents: null,
+      shellCalls: null,
+    },
   });
 }
