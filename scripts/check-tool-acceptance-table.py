@@ -1416,6 +1416,21 @@ def evidence_reference_error(name: str, cell: str, kind: str,
     if len(references) != len(parts) - 1 or not references:
         return f'{name}: {kind} evidence status requires report paths'
 
+    if kind in {'qq_pipeline', 'tim_client'}:
+        try:
+            catalog = json.loads(CATALOG.read_text(encoding='utf-8'))
+            qq_sources, tim_sources = tool_client_e2e_sources(
+                catalog, catalog_path=CATALOG, report_dir=ROOT / 'docs/live-probes', root=ROOT,
+            )
+            accepted = (qq_sources if kind == 'qq_pipeline' else tim_sources).get(name, set())
+        except (OSError, ValueError, TypeError):
+            accepted = set()
+        for reference in references:
+            relative_path = reference.group('path')
+            if relative_path not in accepted:
+                return f'{name}: live evidence report {relative_path} does not contain evidence for {name}'
+        return None
+
     live_root = (ROOT / 'docs/live-probes').resolve()
     for reference in references:
         relative_path = reference.group('path')
@@ -1784,17 +1799,6 @@ def evidence_reference_error(name: str, cell: str, kind: str,
                 or p01_person_activity_director_offline_matches
                 or p03_v4_matches or p06_v3_matches
             )
-        else:
-            try:
-                catalog = json.loads(CATALOG.read_text(encoding='utf-8'))
-                qq_sources, tim_sources = tool_client_e2e_sources(
-                    catalog, catalog_path=CATALOG,
-                    report_dir=ROOT / 'docs/live-probes', root=ROOT,
-                )
-                sources = qq_sources if kind == 'qq_pipeline' else tim_sources
-                matches = name in sources and relative_path in sources[name]
-            except (OSError, ValueError, TypeError):
-                matches = False
         if not matches:
             return f'{name}: live evidence report {relative_path} does not contain evidence for {name}'
     return None
