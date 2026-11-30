@@ -1880,6 +1880,110 @@
           }
         }
       ]
+    },
+    {
+      "id": "cohort-responses-mixed-coverage-v1",
+      "frontierId": "A01",
+      "epochId": "run95-cohort-responses-first-live",
+      "toolName": "bangumi.compare_subject_cohorts",
+      "toolNames": ["bangumi.compare_subject_cohorts", "bangumi.render_subject_cohort_comparison"],
+      "argumentProfile": "paired-cohort-mixed-coverage-responses-v1",
+      "claimLabelName": "harness-r95-cohort-responses-live-v1-claimed",
+      "reportPath": "docs/live-probes/cohort-responses-mixed-coverage-run95-v1.json",
+      "selectionEvidencePath": "docs/research/run95-cohort-responses-driver-2026-11-30.md",
+      "evidenceKind": "cohort_responses_native_agent_mcp_v1",
+      "answerCheckMethod": "paired-mixed-dispersion-and-decoded-png-v1",
+      "acceptanceScope": "agent-mcp-cohort-responses-synthetic-source-only",
+      "networkMode": "openai-responses-no-live-bangumi-source-v1",
+      "model": "gpt-6.1-sol",
+      "reasoningEffort": "xhigh",
+      "maxAnswerBytes": 2048,
+      "calls": [
+        {
+          "toolName": "bangumi.compare_subject_cohorts",
+          "arguments": {
+            "maxSubjects": 2,
+            "cohorts": [
+              {
+                "label": "left",
+                "query": {
+                  "keyword": "left",
+                  "media": "anime",
+                  "limit": 2,
+                  "resultMode": "all",
+                  "budget": {
+                    "maxPages": 1,
+                    "maxCandidates": 2,
+                    "maxHydrations": 2,
+                    "concurrency": 1,
+                    "maxConceptProbes": 1,
+                    "maxReturnedItems": 2
+                  }
+                }
+              },
+              {
+                "label": "right",
+                "query": {
+                  "keyword": "right",
+                  "media": "anime",
+                  "limit": 2,
+                  "resultMode": "all",
+                  "budget": {
+                    "maxPages": 1,
+                    "maxCandidates": 2,
+                    "maxHydrations": 2,
+                    "concurrency": 1,
+                    "maxConceptProbes": 1,
+                    "maxReturnedItems": 2
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "toolName": "bangumi.render_subject_cohort_comparison",
+          "arguments": {
+            "maxSubjects": 2,
+            "cohorts": [
+              {
+                "label": "left",
+                "query": {
+                  "keyword": "left",
+                  "media": "anime",
+                  "limit": 2,
+                  "resultMode": "all",
+                  "budget": {
+                    "maxPages": 1,
+                    "maxCandidates": 2,
+                    "maxHydrations": 2,
+                    "concurrency": 1,
+                    "maxConceptProbes": 1,
+                    "maxReturnedItems": 2
+                  }
+                }
+              },
+              {
+                "label": "right",
+                "query": {
+                  "keyword": "right",
+                  "media": "anime",
+                  "limit": 2,
+                  "resultMode": "all",
+                  "budget": {
+                    "maxPages": 1,
+                    "maxCandidates": 2,
+                    "maxHydrations": 2,
+                    "concurrency": 1,
+                    "maxConceptProbes": 1,
+                    "maxReturnedItems": 2
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

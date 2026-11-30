@@ -2452,6 +2452,7 @@ function agentMcpProfileReviewReadyEnvironment(profile, overrides = {}) {
   const ciRunId = '38806371672';
   const ciRunUrl = `https://github.com/PariyaProject/BangumiAgentKit/actions/runs/${ciRunId}`;
   const exactCiProfileIds = [
+    'cohort-responses-mixed-coverage-v1',
     'native-relation-safety-model-v1',
     NATIVE_G03_MODEL_PROFILE.id,
     NATIVE_PAGE_MODEL_PROFILE.id,
@@ -11149,6 +11150,53 @@ test('terminal recovery CLI refuses another active Epoch, changed claim, missing
     } finally {
       environment.cleanup();
     }
+  }
+});
+
+test('cohort live Epoch requires a terminal disposition; uncertain claim reconciles without execution', () => {
+  const profile = getAgentMcpProfileById('cohort-responses-mixed-coverage-v1');
+  const { environment } = agentMcpProfileReviewReadyEnvironment(profile, {
+    repositoryLabels: {
+      [profile.claimLabelName]: {
+        name: profile.claimLabelName,
+        description: agentMcpProfileClaimLabelDescription(profile),
+      },
+    },
+  });
+  const args = ['--run', '95', '--pr', '42', '--profile-id', profile.id];
+  try {
+    const mergeArgs = ['epoch:merge', '--run', '95', '--pr', '42'];
+    const unclaimed = environment.execute(mergeArgs);
+    assert.equal(unclaimed.status, 2);
+    assert.match(unclaimed.stderr, /^COHORT_LIVE_RECONCILIATION_REQUIRED:/u);
+    const reconciled = environment.execute([
+      'epoch:agent-mcp-profile-reconcile-ambiguous',
+      ...args,
+    ]);
+    assert.equal(reconciled.status, 0, reconciled.stderr);
+    const status = JSON.parse(
+      environment.execute(['epoch:agent-mcp-profile-status', ...args]).stdout,
+    );
+    assert.equal(status.state, 'INCONCLUSIVE');
+    assert.equal(status.disposition.claimId, null);
+    assert.equal(status.disposition.reportWritten, false);
+    assert.equal(status.disposition.retryAllowed, false);
+    assert.equal(
+      status.disposition.failureDiagnostics.reasonCode,
+      'COHORT_LIVE_AMBIGUOUS_LATCH_RECONCILED',
+    );
+    assert.equal(status.disposition.failureDiagnostics.checks.invocationStateUnknown, true);
+    const repeated = environment.execute(['epoch:agent-mcp-profile-reconcile-ambiguous', ...args]);
+    assert.equal(repeated.status, 0, repeated.stderr);
+    assert.equal(
+      JSON.parse(repeated.stdout).state,
+      'AGENT_MCP_PROFILE_AMBIGUOUS_LATCH_ALREADY_RECONCILED',
+    );
+    const merged = environment.execute(mergeArgs);
+    assert.equal(merged.status, 0, merged.stderr);
+    assert.equal(JSON.parse(merged.stdout).state, 'MERGED');
+  } finally {
+    environment.cleanup();
   }
 });
 
