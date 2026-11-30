@@ -19,6 +19,7 @@ import {
   COHORT_ROOT as ROOT,
   cohortClaimDigest,
   cohortProviderDescriptors,
+  discardOwnedCohortLiveReport,
   isCohortLiveClaim,
   readCohortSource,
   validateCohortLiveReportFile,
@@ -71,7 +72,13 @@ function terminalReadback(status, claim, state, digest) {
   );
 }
 
-async function confirmTerminal(control, claim, state, digest, reconcileStale = false) {
+async function confirmTerminal(
+  control,
+  claim,
+  state,
+  digest,
+  { reconcileStale = false, discardReport } = {},
+) {
   let stale = false;
   try {
     await control.acknowledge(claim, state, digest);
@@ -82,6 +89,13 @@ async function confirmTerminal(control, claim, state, digest, reconcileStale = f
   try {
     const status = await control.readStatus();
     if (terminalReadback(status, claim, state, digest)) return result(state, digest);
+    if (
+      state === 'REPORT_WRITTEN' &&
+      discardReport &&
+      terminalReadback(status, claim, 'INCONCLUSIVE', null) &&
+      (await discardReport(digest))
+    )
+      return result('INCONCLUSIVE');
     if (reconcileStale && state === 'REPORT_WRITTEN' && stale && exactReadback(status, claim))
       return confirmTerminal(control, claim, 'INCONCLUSIVE', digest);
   } catch {
@@ -94,7 +108,15 @@ async function confirmTerminal(control, claim, state, digest, reconcileStale = f
 }
 
 /** Runs one attempt with an already selected, exact review gate supplied by the caller. */
-export async function executeCohortOnce({ gate, control, preflight, execute, publish, signal }) {
+export async function executeCohortOnce({
+  gate,
+  control,
+  preflight,
+  execute,
+  publish,
+  discardReport,
+  signal,
+}) {
   const status = await control.readStatus();
   if (
     status?.state !== 'UNCLAIMED' ||
@@ -161,10 +183,20 @@ export async function executeCohortOnce({ gate, control, preflight, execute, pub
     return result('CLAIM_AUTHORITY_UNCONFIRMED');
   }
   let proof;
-  try {
+  const requireCurrentDispatch = async (dispatchSignal = signal) => {
+    if (dispatchSignal?.aborted) throw new Error('COHORT_LIVE_DISPATCH_CANCELLED');
+    const authorization = await control.dispatchCheck(claim);
     await yieldToSignals();
-    if (signal?.aborted) throw new Error();
-    proof = await execute(claim, signal);
+    if (
+      dispatchSignal?.aborted ||
+      authorization?.state !== 'COHORT_LIVE_DISPATCH_CURRENT' ||
+      authorization.claimSha256 !== cohortClaimDigest(claim)
+    )
+      throw new Error('COHORT_LIVE_DISPATCH_NOT_CURRENT');
+  };
+  try {
+    await requireCurrentDispatch();
+    proof = await execute(claim, signal, requireCurrentDispatch);
     if (signal?.aborted || !exactReadback(await control.readStatus(), claim)) throw new Error();
     if (signal?.aborted) throw new Error();
   } catch {
@@ -183,7 +215,7 @@ export async function executeCohortOnce({ gate, control, preflight, execute, pub
     // A partial/ambiguous publication must inspect the exact existing artifact before settling.
     return result('REPORT_PUBLICATION_UNCONFIRMED');
   }
-  return confirmTerminal(control, claim, 'REPORT_WRITTEN', digest);
+  return confirmTerminal(control, claim, 'REPORT_WRITTEN', digest, { discardReport });
 }
 
 /** Retains the existing claim and never invokes provider/native execution. */
@@ -218,13 +250,23 @@ export async function reconcileCohortOnce(status, control, inspectReport) {
     );
     if (!state) throw new Error('COHORT_LIVE_TERMINAL_CONFLICT');
   }
-  return confirmTerminal(control, claim, state, report.digest, true);
+  return confirmTerminal(control, claim, state, report.digest, { reconcileStale: true });
 }
 
 function controlFor(pr, gate) {
   const args = claimIdArgs(pr);
   return {
     readStatus: () => relationModelHarness(['epoch:agent-mcp-profile-status', ...args]),
+    dispatchCheck: (claim) =>
+      relationModelHarness([
+        'epoch:cohort-responses-dispatch-check',
+        '--run',
+        '95',
+        '--pr',
+        String(pr),
+        '--claim-id',
+        claim.claimId,
+      ]),
     claim: (key) =>
       relationModelHarness([
         'epoch:agent-mcp-profile-claim',
@@ -360,11 +402,12 @@ async function liveMain(argv, signal) {
     signal,
     control: controlFor(pr, gate),
     preflight,
-    execute: (_claim, signal) =>
+    execute: (_claim, signal, requireCurrentDispatch) =>
       runOwnedCohortNative({
         expectedDescriptorsSha256: gate.descriptorsSha256,
         signal,
         post: async (body, { signal }) => {
+          await requireCurrentDispatch(signal);
           const response = await fetch(providerUrl, {
             method: 'POST',
             redirect: 'error',
@@ -387,6 +430,7 @@ async function liveMain(argv, signal) {
         throw new Error('COHORT_LIVE_POSTRUN_GATE_CHANGED');
       return writeCohortLiveReport(claim, evidence, key);
     },
+    discardReport: discardOwnedCohortLiveReport,
   });
 }
 

@@ -77,6 +77,9 @@ The implementation Epoch leaves that future contract unspent.
 
 Under matching claim and signing-key readback, the runner permits one
 Responses workflow at the fixed OpenAI endpoint with at most three POSTs.
+The read-only Harness dispatch gate checks current Candidate, Base,
+aggregate CI, exact reviewer PASS, bundle and both latches before native
+execution and before each POST.
 The isolated native process uses synthetic Bangumi inputs. The owning
 process closes the MCP server and removes the temporary PNG before it
 publishes the signed receipt. A successful receipt binds the source
@@ -87,6 +90,9 @@ without dispatch. A lost create response grants zero execution authority.
 An uncertain terminal acknowledgement is checked against the retained
 report and irreversible result. A result tied to stale source can
 terminalize as inconclusive while retaining the unaccepted report digest.
+When recovery has already won the no-digest terminal result, the publishing
+process may remove its own regular report only after matching the claim,
+terminal readback, file identity and the SHA-256 it wrote.
 The acceptance generator checks terminal state, exact CI and source and
 signature provenance, and can add only the two corresponding Agent/MCP
 rows. The synthetic end-to-end tests add zero acceptance cells.

@@ -1,6 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createPublicKey } from 'node:crypto';
-import { closeSync, constants, fstatSync, openSync, readSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -194,14 +203,15 @@ function loadReportBytes(target) {
       offset += count;
     }
     if (offset !== stat.size) throw new Error();
-    return bytes.subarray(0, offset);
+    return { bytes: bytes.subarray(0, offset), stat };
   } finally {
     closeSync(fd);
   }
 }
 
 export function readCohortReportPr(root = COHORT_ROOT) {
-  const { prNumber } = JSON.parse(loadReportBytes(join(root, P.reportPath)).toString('utf8'));
+  const { bytes } = loadReportBytes(join(root, P.reportPath));
+  const { prNumber } = JSON.parse(bytes.toString('utf8'));
   if (!Number.isSafeInteger(prNumber) || prNumber < 1)
     throw new Error('COHORT_LIVE_REPORT_INVALID');
   return prNumber;
@@ -212,7 +222,7 @@ export function validateCohortLiveReportFile(claim, root = COHORT_ROOT, reportPa
     if (!['CLAIMED', 'REPORT_WRITTEN'].includes(claim?.state)) throw new Error();
     const target = join(root, P.reportPath);
     if (reportPath && resolve(reportPath) !== resolve(target)) throw new Error();
-    const bytes = loadReportBytes(target);
+    const { bytes } = loadReportBytes(target);
     const report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     const { receipt } = report;
     if (
@@ -247,4 +257,29 @@ export function writeCohortLiveReport(claim, { proof, native }, privateKey, root
   const bytes = JSON.stringify(report, null, 2) + '\n';
   writeFileSync(join(root, P.reportPath), bytes, { flag: 'wx', mode: 0o600 });
   return sha(bytes);
+}
+
+/** Remove only the publisher's exact file after the original claim lost terminal arbitration. */
+export function discardOwnedCohortLiveReport(expectedSha256, root = COHORT_ROOT) {
+  try {
+    if (!digest(expectedSha256)) return false;
+    const target = join(root, P.reportPath);
+    const { bytes, stat } = loadReportBytes(target);
+    if (sha(bytes) !== expectedSha256) return false;
+    const current = lstatSync(target);
+    if (
+      !current.isFile() ||
+      current.nlink !== 1 ||
+      current.dev !== stat.dev ||
+      current.ino !== stat.ino ||
+      current.size !== stat.size ||
+      current.mtimeMs !== stat.mtimeMs ||
+      current.ctimeMs !== stat.ctimeMs
+    )
+      return false;
+    unlinkSync(target);
+    return true;
+  } catch {
+    return false;
+  }
 }

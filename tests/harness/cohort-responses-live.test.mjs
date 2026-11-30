@@ -119,6 +119,7 @@ test('only the exact claim reaches execution and failed or cancelled observation
     'preflight',
     'claim',
     'read',
+    'dispatch-check',
     'execute',
     'read',
     'publish',
@@ -141,6 +142,60 @@ test('only the exact claim reaches execution and failed or cancelled observation
     assert(!events.includes('publish'));
     if (mode === 'claim-change') assert(!events.some((entry) => entry.startsWith('ack:')));
     assert.equal(events.filter((entry) => entry === 'execute').length, 1);
+  }
+});
+
+test('a stale current-claim gate permits zero dispatch, including drift before a provider POST', async () => {
+  for (const stage of ['before-native', 'before-post']) {
+    const { options, events } = attempt();
+    const current = options.control.dispatchCheck;
+    let checks = 0;
+    options.control.dispatchCheck = (claim) => {
+      if (++checks === (stage === 'before-native' ? 1 : 2))
+        throw Object.assign(new Error('synthetic Base drift'), {
+          controlCode: 'AGENT_MCP_PROFILE_CLAIM_STALE',
+        });
+      return current(claim);
+    };
+    options.execute = async (_claim, signal, requireCurrentDispatch) => {
+      events.push('native-start');
+      await requireCurrentDispatch(signal);
+      events.push('POST');
+    };
+    assert.equal((await executeCohortOnce(options)).state, 'INCONCLUSIVE');
+    assert.equal(events.includes('native-start'), stage === 'before-post');
+    assert(!events.includes('POST') && !events.includes('publish'));
+    assert.equal(events.filter((entry) => entry === 'claim').length, 1);
+  }
+});
+
+test('after losing terminal arbitration the publisher removes only its own digest', async () => {
+  for (const removed of [true, false]) {
+    const { options, summary, events } = attempt();
+    options.publish = (claim) => {
+      options.control.acknowledge(claim, 'INCONCLUSIVE', null);
+      return reportDigest;
+    };
+    options.discardReport = (digest) => {
+      events.push('discard');
+      assert.equal(digest, reportDigest);
+      return removed;
+    };
+    const terminal = await executeCohortOnce(options);
+    assert.equal(terminal.state, removed ? 'INCONCLUSIVE' : 'REPORT_ACK_PENDING');
+    assert.equal(summary.state, 'INCONCLUSIVE');
+    assert.equal(events.filter((entry) => entry === 'discard').length, 1);
+    if (removed) {
+      assert.equal(
+        (
+          await reconcileCohortOnce(summary, options.control, () => ({
+            passed: false,
+            digest: null,
+          }))
+        ).state,
+        'INCONCLUSIVE',
+      );
+    }
   }
 });
 

@@ -113,6 +113,7 @@ import {
   isCohortResponsesProfile,
 } from './lib/cohort-responses-profile.mjs';
 import {
+  cohortClaimDigest,
   isCohortLiveClaim,
   readCohortSource,
   validateCohortLiveReportFile,
@@ -943,6 +944,7 @@ Usage: pnpm harness <command> [options]
   epoch:g04-legacy-claim-reconcile --run <issue> --pr <number> --source-pr <number>
   epoch:g16-one-shot-run --run <issue>
   epoch:agent-mcp-profile-status --run <issue> --pr <number> --profile-id <id>
+  epoch:cohort-responses-dispatch-check --run 95 --pr <number> --claim-id <id>
   epoch:agent-mcp-profile-reconcile-ambiguous --run <issue> --pr <number> --profile-id <id>
   epoch:agent-mcp-profile-claim --run <issue> --pr <number> --profile-id <id> --bundle-sha256 <sha> --reviewer-id <id> --runner-public-key <base64>
   epoch:agent-mcp-profile-result --run <issue> --pr <number> --profile-id <id> --claim-id <id> --state <INCONCLUSIVE|REPORT_WRITTEN> [--report-sha256 <sha>] [--diagnostics-json <allowlisted-json>]
@@ -5152,6 +5154,45 @@ function assertAgentMcpProfileClaimCurrent(profile, claim) {
     );
   }
   return { run, epoch, pr, latestReview };
+}
+
+function commandCohortResponsesDispatchCheck(options) {
+  ensureControlPlane();
+  ensureCleanWorkingTree();
+  const runNumber = required(options, 'run');
+  const prNumber = required(options, 'pr');
+  const claimId = required(options, 'claim-id');
+  const profile = getAgentMcpProfileById(COHORT_PROFILE_ID);
+  const claim = agentMcpProfileClaims(epochState(prNumber).state)[COHORT_PROFILE_ID];
+  if (
+    Number(runNumber) !== 95 ||
+    !isCohortResponsesProfile(profile) ||
+    !isCohortLiveClaim(claim) ||
+    claim.state !== 'CLAIMED' ||
+    claim.claimId !== claimId ||
+    claim.prNumber !== Number(prNumber)
+  )
+    throw new HarnessInvariantError(
+      'COHORT_LIVE_DISPATCH_CLAIM_INVALID',
+      'The exact cohort claim is not dispatchable.',
+    );
+  const { epoch } = assertAgentMcpProfileClaimCurrent(profile, claim);
+  const labels = readAgentMcpProfileLabels();
+  if (
+    canonicalHash(agentMcpProfileClaims(epoch)[COHORT_PROFILE_ID] ?? null) !==
+      canonicalHash(claim) ||
+    !labels.some(
+      (label) =>
+        label.name === profile.claimLabelName &&
+        label.description === agentMcpProfileClaimLabelDescription(profile),
+    ) ||
+    labels.some((label) => label.name === agentMcpProfileTerminalLabelName(profile))
+  )
+    throw new HarnessInvariantError(
+      'COHORT_LIVE_DISPATCH_LATCH_CHANGED',
+      'The cohort claim or terminal latch changed.',
+    );
+  print({ state: 'COHORT_LIVE_DISPATCH_CURRENT', claimSha256: cohortClaimDigest(claim) });
 }
 
 function validateAgentMcpProfileReport(profile, claim, reportPath) {
@@ -10217,6 +10258,7 @@ const commands = {
   'epoch:g04-legacy-claim-reconcile': commandEpochG04LegacyClaimReconcile,
   'epoch:g16-one-shot-run': commandEpochG16OneShotRun,
   'epoch:agent-mcp-profile-status': commandEpochAgentMcpProfileStatus,
+  'epoch:cohort-responses-dispatch-check': commandCohortResponsesDispatchCheck,
   'epoch:agent-mcp-profile-reconcile-ambiguous': commandEpochAgentMcpProfileReconcileAmbiguous,
   'epoch:agent-mcp-profile-claim': commandEpochAgentMcpProfileClaim,
   'epoch:agent-mcp-profile-result': commandEpochAgentMcpProfileResult,

@@ -7,6 +7,7 @@ import {
 import { COHORT_RESPONSES_PROFILE as P } from '../../scripts/lib/cohort-responses-profile.mjs';
 import { cohortBytesSha256 as sha } from '../../scripts/lib/cohort-responses-http.mjs';
 import { P06_REQUIRED_CI_CHECKS } from '../../scripts/lib/p06-ci-run-evidence.mjs';
+import { cohortClaimDigest } from '../../scripts/acceptance/cohort-responses-live-report.mjs';
 
 export function cohortClaimFixture(gate = {}) {
   gate = {
@@ -41,6 +42,10 @@ export function cohortClaimFixture(gate = {}) {
     readStatus() {
       events.push('read');
       return structuredClone(summary);
+    },
+    dispatchCheck(claim) {
+      events.push('dispatch-check');
+      return { state: 'COHORT_LIVE_DISPATCH_CURRENT', claimSha256: cohortClaimDigest(claim) };
     },
     claim(publicKey) {
       events.push('claim');
@@ -93,6 +98,11 @@ export function cohortClaimFixture(gate = {}) {
     acknowledge(claim, state, digest) {
       events.push('ack:' + state);
       const terminalLabelDescription = agentMcpProfileTerminalLabelDescription(P, state, digest);
+      if (
+        summary.terminal_label_present &&
+        summary.terminal_label_description !== terminalLabelDescription
+      )
+        throw new Error('conflicting permanent terminal');
       summary.state = state;
       summary.terminal_label_present = true;
       summary.terminal_label_description = terminalLabelDescription;

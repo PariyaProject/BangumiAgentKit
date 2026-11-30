@@ -35,6 +35,7 @@ import {
 import { runOwnedCohortNative } from '../../scripts/acceptance/cohort-responses-native-run.mjs';
 import {
   cohortProviderDescriptors,
+  discardOwnedCohortLiveReport,
   readCohortLiveBinding,
   validateCohortLiveReportFile,
   writeCohortLiveReport,
@@ -347,11 +348,13 @@ test('synthetic control drives the owned native one-shot and verifies the canoni
     http.listen(0, '127.0.0.1');
     await once(http, 'listening');
     const endpoint = `http://127.0.0.1:${http.address().port}/v1/responses`;
-    const nativeRun = (expectedDescriptorsSha256) =>
+    const nativeRun = (expectedDescriptorsSha256, beforePost) =>
       runOwnedCohortNative({
         expectedDescriptorsSha256,
-        post: (body, { signal }) =>
-          fetch(endpoint, { method: 'POST', body, signal, redirect: 'error' }),
+        post: async (body, { signal }) => {
+          await beforePost?.(signal);
+          return fetch(endpoint, { method: 'POST', body, signal, redirect: 'error' });
+        },
       });
     await assert.rejects(nativeRun('a'.repeat(64)), { message: 'COHORT_MCP_DESCRIPTORS_MISMATCH' });
     assert.equal(observation().requests, 0);
@@ -360,9 +363,9 @@ test('synthetic control drives the owned native one-shot and verifies the canoni
       gate,
       control,
       preflight: () => ({ state: 'model_visible', model: PROFILE.model }),
-      execute: async () => {
+      execute: async (_claim, _signal, beforePost) => {
         try {
-          return await nativeRun(descriptorsSha256);
+          return await nativeRun(descriptorsSha256, beforePost);
         } catch (error) {
           throw observation().fixtureError ?? error;
         }
@@ -389,15 +392,22 @@ test('synthetic control drives the owned native one-shot and verifies the canoni
       'REPORT_WRITTEN',
     );
     assert.equal(events.filter((entry) => entry === 'claim').length, 1);
+    assert.equal(events.filter((entry) => entry === 'dispatch-check').length, 4);
     assert.equal(observation().requests, 3);
+    const target = join(root, PROFILE.reportPath);
+    const owned = await readFile(target);
     await writeFile(
-      join(root, PROFILE.reportPath),
+      target,
       JSON.stringify({
         ...validation.report,
         receipt: fixtureReceipt,
       }),
     );
     assert.equal(validateCohortLiveReportFile(summary.disposition, root).passed, false);
+    assert.equal(discardOwnedCohortLiveReport(finished.reportSha256, root), false);
+    await writeFile(target, owned);
+    assert.equal(discardOwnedCohortLiveReport(finished.reportSha256, root), true);
+    await assert.rejects(readFile(target), { code: 'ENOENT' });
   } finally {
     await new Promise((resolve) => {
       http.close(resolve);

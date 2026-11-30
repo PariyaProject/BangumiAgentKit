@@ -11153,6 +11153,92 @@ test('terminal recovery CLI refuses another active Epoch, changed claim, missing
   }
 });
 
+test('cohort dispatch revalidates real Harness claim, remote Base, CI and terminal latches', () => {
+  const profile = getAgentMcpProfileById('cohort-responses-mixed-coverage-v1');
+  const source = sha('b');
+  const bundle = 'f'.repeat(64);
+  const { environment, reviewerId } = agentMcpProfileReviewReadyEnvironment(profile, {
+    gitObjects: {
+      [`${source}:docs/tool-catalog.json`]: fs
+        .readFileSync(path.join(root, 'docs/tool-catalog.json'))
+        .toString('base64'),
+      [`${source}:docs/product/cohort-responses-live-attestation.json`]: Buffer.from(
+        JSON.stringify({
+          schemaVersion: 1,
+          kind: 'cohort-responses-live-bundle-v1',
+          bundleSha256: bundle,
+        }),
+      ).toString('base64'),
+    },
+  });
+  const execute = (args) => environment.execute(args, { HARNESS_G04_BUNDLE_SHA256: bundle });
+  const args = ['--run', '95', '--pr', '42'];
+  const profileArgs = [...args, '--profile-id', profile.id];
+  const key = generateKeyPairSync('ed25519')
+    .publicKey.export({ type: 'spki', format: 'der' })
+    .toString('base64');
+  try {
+    const claimed = execute([
+      'epoch:agent-mcp-profile-claim',
+      ...profileArgs,
+      '--bundle-sha256',
+      bundle,
+      '--reviewer-id',
+      reviewerId,
+      '--runner-public-key',
+      key,
+    ]);
+    assert.equal(claimed.status, 0, claimed.stderr);
+    const gate = [
+      'epoch:cohort-responses-dispatch-check',
+      ...args,
+      '--claim-id',
+      JSON.parse(claimed.stdout).claimId,
+    ];
+    const ready = execute(gate);
+    assert.equal(ready.status, 0, ready.stderr);
+    assert.equal(JSON.parse(ready.stdout).state, 'COHORT_LIVE_DISPATCH_CURRENT');
+    const base = environment.readState();
+    const ciDrift = base.checks.map((check, index) =>
+      index === 0 ? { ...check, conclusion: 'FAILURE' } : check,
+    );
+    for (const config of [{ baseSha: sha('d') }, { checks: ciDrift }]) {
+      fs.writeFileSync(environment.statePath, JSON.stringify({ ...base, ...config }));
+      const observe = execute(['epoch:agent-mcp-profile-status', ...profileArgs]);
+      assert.equal(JSON.parse(observe.stdout).state, 'CLAIMED');
+      const blocked = execute(gate);
+      assert.equal(blocked.status, 2);
+      assert.match(blocked.stderr, /^AGENT_MCP_PROFILE_CLAIM_STALE:/u);
+      assert.equal(
+        environment
+          .readState()
+          .calls.slice(base.calls.length)
+          .some((c) => c.tool === 'gh' && (c.args.includes('PATCH') || c.args.includes('POST'))),
+        false,
+      );
+    }
+    const label = agentMcpProfileTerminalLabelName(profile);
+    fs.writeFileSync(
+      environment.statePath,
+      JSON.stringify({
+        ...base,
+        repositoryLabels: {
+          ...base.repositoryLabels,
+          [label]: {
+            name: label,
+            description: agentMcpProfileTerminalLabelDescription(profile, 'INCONCLUSIVE'),
+          },
+        },
+      }),
+    );
+    const terminal = execute(gate);
+    assert.equal(terminal.status, 2);
+    assert.match(terminal.stderr, /^COHORT_LIVE_DISPATCH_LATCH_CHANGED:/u);
+  } finally {
+    environment.cleanup();
+  }
+});
+
 test('cohort live Epoch requires a terminal disposition; uncertain claim reconciles without execution', () => {
   const profile = getAgentMcpProfileById('cohort-responses-mixed-coverage-v1');
   const { environment } = agentMcpProfileReviewReadyEnvironment(profile, {
