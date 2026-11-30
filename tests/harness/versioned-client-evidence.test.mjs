@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
@@ -64,4 +65,25 @@ test('the two observed calendar replies are historical while current client stat
     assert.ok(!currentCalendar.includes(path), path);
   }
   assert.match(history, /当前紧凑版日历的客户端验收仍待完成/u);
+});
+
+test('current matrix and reference checker require reviewed client receipt provenance', () => {
+  const cwd = new URL('../../', import.meta.url);
+  execFileSync(
+    'python3',
+    [
+      'scripts/test_acceptance_evidence.py',
+      'PerToolClientEvidenceTests.test_current_gates_require_registered_receipt_provenance',
+      'AcceptanceTableSourceReferenceTests.test_current_reference_gate_requires_registered_receipt_provenance',
+    ],
+    { cwd, stdio: 'pipe', timeout: 20_000 },
+  );
+  execFileSync(
+    'python3',
+    [
+      'scripts/test_native_tim_calendar_evidence.py',
+      'NativeTimCalendarEvidenceTests.test_current_reference_checker_accepts_only_the_sealed_tool_and_path',
+    ],
+    { cwd, stdio: 'pipe', timeout: 20_000 },
+  );
 });

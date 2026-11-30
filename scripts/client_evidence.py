@@ -14,7 +14,6 @@ from acceptance import real_account_a1_evidence as receipts
 from acceptance.real_account_a3_evidence import RUNTIME_PATHS
 
 
-REPORT_GLOB = 'pariya-agent-production-client-e2e-*.json'
 EVIDENCE_KIND = 'pariya_agent_tool_client_e2e'
 PROFILE = 'public-render'
 IMAGE = 'pariya-agent/agy-bangumi-poc:m1'
@@ -79,7 +78,7 @@ def _qq_pipeline_valid(value: object) -> bool:
 def report_status(
     report: object, tool: dict, catalog_sha256: str, catalog_by_name: dict[str, dict],
 ) -> tuple[bool, bool]:
-    """Return (QQ pipeline, TIM client) only for a safe, exact current tool report."""
+    """Check the observation semantics of a legacy receipt in its archived catalog."""
     if (not isinstance(report, dict) or report.get('schemaVersion') != 1
             or report.get('evidenceKind') != EVIDENCE_KIND
             or report.get('catalogSha256') != catalog_sha256
@@ -131,38 +130,19 @@ def report_status(
 def tool_client_e2e_sources(
     catalog: list[dict], *, catalog_path: Path, report_dir: Path, root: Path,
 ) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    """Read sanitized client reports and bind them to the current tool catalog."""
-    catalog_sha256 = hashlib.sha256(Path(catalog_path).read_bytes()).hexdigest()
-    current = {tool.get('name'): tool for tool in catalog if isinstance(tool, dict)}
-    qq_sources: dict[str, set[str]] = {}
-    tim_sources: dict[str, set[str]] = {}
-    for path in Path(report_dir).glob(REPORT_GLOB):
-        try:
-            report = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            continue
-        name = report.get('tool') if isinstance(report, dict) else None
-        tool = current.get(name)
-        if tool is None:
-            continue
-        try:
-            relative = path.resolve().relative_to(Path(root).resolve()).as_posix()
-            if isinstance(report, dict) and report.get('schemaVersion') == 2:
-                native_relative = path.absolute().relative_to(Path(root).absolute()).as_posix()
-                if native_relative != relative:
-                    continue
-        except (OSError, ValueError):
-            continue
-        if isinstance(report, dict) and report.get('schemaVersion') == 2:
-            qq_passed, tim_passed = native.native_tim_calendar_status(root, catalog, relative)
-        else:
-            qq_passed, tim_passed = report_status(report, tool, catalog_sha256, current)
-        if not qq_passed:
-            continue
-        qq_sources.setdefault(name, set()).add(relative)
-        if tim_passed:
-            tim_sources.setdefault(name, set()).add(relative)
-    return qq_sources, tim_sources
+    """Accept only reviewed receipts with a verified current runtime basis."""
+    root = Path(root).absolute()
+    if (Path(catalog_path).absolute() != root / 'docs/tool-catalog.json'
+            or Path(report_dir).absolute() != (root / native.REFERENCE).parent):
+        return {}, {}
+
+    # A schema-1 receipt's own catalog claim does not bind the execution to
+    # HEAD. Legacy receipts are admitted exclusively by the archive reader.
+    qq_passed, tim_passed = native.native_tim_calendar_status(root, catalog, native.REFERENCE)
+    if not qq_passed:
+        return {}, {}
+    sources = {native.TOOL: {native.REFERENCE}}
+    return sources, {native.TOOL: {native.REFERENCE}} if tim_passed else {}
 
 
 LEGACY_ARCHIVE_REVISION = '5c3c2f49251773992bbb7240539f0844cefefe73'

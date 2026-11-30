@@ -30,6 +30,9 @@ if TABLE_SPEC is None or TABLE_SPEC.loader is None:
 TABLE_CHECKER = importlib.util.module_from_spec(TABLE_SPEC)
 TABLE_SPEC.loader.exec_module(TABLE_CHECKER)
 
+from acceptance import native_tim_calendar_evidence as native
+from client_evidence import report_status
+
 
 def _commit_catalog_source_revision(root):
     subprocess.run(
@@ -8855,12 +8858,24 @@ class PerToolClientEvidenceTests(unittest.TestCase):
         report.update(overrides)
         self.report_path.write_text(json.dumps(report), encoding='utf-8')
 
-    def test_counts_hash_bound_tool_specific_onebot_and_tim_observation(self):
+    def test_current_gates_require_registered_receipt_provenance(self):
         self.write_report()
-        qq_sources, tim_sources = GENERATOR.live_client_e2e_sources(self.catalog)
-        reference = {'docs/live-probes/pariya-agent-production-client-e2e-2026-09-26.json'}
-        self.assertEqual(qq_sources, {'bangumi.render_subject_overview': reference})
-        self.assertEqual(tim_sources, {'bangumi.render_subject_overview': reference})
+        raw = self.report_path.read_bytes()
+        for basename in ('pariya-agent-production-client-e2e-reissued.json',
+                         Path(native.REFERENCE).name):
+            self.report_path.with_name(basename).write_bytes(raw)
+
+        self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+
+    def legacy_status(self, path=None):
+        report = json.loads((path or self.report_path).read_bytes())
+        catalog_by_name = {tool['name']: tool for tool in self.catalog}
+        catalog_digest = hashlib.sha256(self.catalog_path.read_bytes()).hexdigest()
+        return report_status(report, catalog_by_name[report['tool']], catalog_digest, catalog_by_name)
+
+    def test_validates_legacy_tool_specific_onebot_and_tim_observation(self):
+        self.write_report()
+        self.assertEqual(self.legacy_status(), (True, True))
 
     def test_text_only_tool_can_pass_tim_client_without_image(self):
         self.write_report(
@@ -8876,9 +8891,7 @@ class PerToolClientEvidenceTests(unittest.TestCase):
                 'scope':'private_dm', 'recipientIsBot':True, 'onlyAuthorizedConversation':True,
             },
         )
-        qq_sources, tim_sources = GENERATOR.live_client_e2e_sources(self.catalog)
-        self.assertIn('bangumi.get_subject', qq_sources)
-        self.assertIn('bangumi.get_subject', tim_sources)
+        self.assertEqual(self.legacy_status(), (True, True))
 
     def test_non_renderer_tim_card_may_be_composed_by_astrbot_presentation(self):
         self.write_report(
@@ -8894,9 +8907,7 @@ class PerToolClientEvidenceTests(unittest.TestCase):
                 'scope':'private_dm','recipientIsBot':True,'onlyAuthorizedConversation':True,
             },
         )
-        qq_sources,tim_sources=GENERATOR.live_client_e2e_sources(self.catalog)
-        self.assertIn('bangumi.get_subject_cast',qq_sources)
-        self.assertIn('bangumi.get_subject_cast',tim_sources)
+        self.assertEqual(self.legacy_status(), (True, True))
 
     def test_safe_multi_tool_read_workflow_counts_each_exact_reported_target(self):
         tool_calls = [
@@ -8924,11 +8935,8 @@ class PerToolClientEvidenceTests(unittest.TestCase):
         )
         second_path.write_text(json.dumps(second), encoding='utf-8')
 
-        qq_sources, tim_sources = GENERATOR.live_client_e2e_sources(self.catalog)
-        self.assertIn('bangumi.get_subject_index_membership', qq_sources)
-        self.assertIn('bangumi.get_index', qq_sources)
-        self.assertIn('bangumi.get_subject_index_membership', tim_sources)
-        self.assertIn('bangumi.get_index', tim_sources)
+        self.assertEqual(self.legacy_status(), (True, True))
+        self.assertEqual(self.legacy_status(second_path), (True, True))
 
     def test_rejects_multi_tool_workflows_with_unsafe_failed_or_unbounded_calls(self):
         cases = [
@@ -8970,7 +8978,7 @@ class PerToolClientEvidenceTests(unittest.TestCase):
                         'toolCalls': tool_calls, 'artifactReturned': False,
                     },
                 )
-                self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+                self.assertEqual(self.legacy_status(), (False, False))
 
     def test_multi_tool_renderer_evidence_requires_and_counts_native_artifact(self):
         self.write_report(
@@ -8996,23 +9004,18 @@ class PerToolClientEvidenceTests(unittest.TestCase):
         )
         second_path.write_text(json.dumps(second), encoding='utf-8')
 
-        qq_sources, tim_sources = GENERATOR.live_client_e2e_sources(self.catalog)
-        self.assertIn('bangumi.get_subject', qq_sources)
-        self.assertIn('bangumi.render_subject_card', qq_sources)
-        self.assertIn('bangumi.get_subject', tim_sources)
-        self.assertIn('bangumi.render_subject_card', tim_sources)
+        self.assertEqual(self.legacy_status(), (True, True))
+        self.assertEqual(self.legacy_status(second_path), (True, True))
 
     def test_qq_pipeline_without_visible_tim_client_counts_only_qq_stage(self):
         self.write_report(timClient={'observed': False})
-        qq_sources, tim_sources = GENERATOR.live_client_e2e_sources(self.catalog)
-        self.assertIn('bangumi.render_subject_overview', qq_sources)
-        self.assertNotIn('bangumi.render_subject_overview', tim_sources)
+        self.assertEqual(self.legacy_status(), (True, False))
 
     def test_rejects_stale_catalog_and_private_or_write_tools(self):
         self.write_report(catalogSha256='0' * 64)
-        self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+        self.assertEqual(self.legacy_status(), (False, False))
         self.write_report(tool='bangumi.update_collection')
-        self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+        self.assertEqual(self.legacy_status(), (False, False))
 
     def test_rejects_uncertain_send_and_wrong_tool_retry(self):
         self.write_report(qqPipeline={
@@ -9021,12 +9024,12 @@ class PerToolClientEvidenceTests(unittest.TestCase):
             'resultCode': 'OK', 'sendFailed': True, 'uncertain': True, 'incomplete': True,
             'duplicate': False, 'orderingViolations': 0,
         })
-        self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+        self.assertEqual(self.legacy_status(), (False, False))
 
     def test_rejects_reports_that_retain_private_message_content(self):
         self.write_report(privacy={'messageBodyStored': True, 'replyBodyStored': False,
                                    'qqIdStored': False, 'screenshotStored': False})
-        self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+        self.assertEqual(self.legacy_status(), (False, False))
         self.write_report(gateway={
             'image': 'pariya-agent/agy-bangumi-poc:m1', 'status': 'OK', 'toolErrors': 1,
             'toolCalls': [
@@ -9035,7 +9038,7 @@ class PerToolClientEvidenceTests(unittest.TestCase):
             ],
             'artifactReturned': True,
         })
-        self.assertEqual(GENERATOR.live_client_e2e_sources(self.catalog), ({}, {}))
+        self.assertEqual(self.legacy_status(), (False, False))
 
 class DirectExecuteSourceTests(unittest.TestCase):
     def test_requires_tool_execute_or_known_fixture_wrapper(self):
@@ -9908,17 +9911,16 @@ class AcceptanceTableSourceReferenceTests(unittest.TestCase):
             'auth_denial',
         ))
 
-    def test_accepts_live_qq_pipeline_report_reference_for_the_same_tool(self):
-        self.assertIsNone(TABLE_CHECKER.evidence_reference_error(
-            'bangumi.render_subject_overview',
-            f'✅<br>`docs/live-probes/{self.client_report_name}`', 'qq_pipeline',
-        ))
-
-    def test_accepts_live_tim_client_report_reference_for_the_same_tool(self):
-        self.assertIsNone(TABLE_CHECKER.evidence_reference_error(
-            'bangumi.render_subject_overview',
-            f'✅<br>`docs/live-probes/{self.client_report_name}`', 'tim_client',
-        ))
+    def test_current_reference_gate_requires_registered_receipt_provenance(self):
+        for kind in ('qq_pipeline', 'tim_client'):
+            for basename in (self.client_report_name, Path(native.REFERENCE).name):
+                with self.subTest(kind=kind, basename=basename):
+                    path = f'docs/live-probes/{basename}'
+                    (self.root / path).write_text(json.dumps(self.client_report), encoding='utf-8')
+                    error = TABLE_CHECKER.evidence_reference_error(
+                        'bangumi.render_subject_overview', f'✅<br>`{path}`', kind,
+                    )
+                    self.assertIn('does not contain evidence', error or '')
 
     def test_rejects_tim_client_report_for_a_different_tool(self):
         error = TABLE_CHECKER.evidence_reference_error(

@@ -2,6 +2,7 @@
 from collections import Counter
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -77,6 +78,25 @@ class NativeTimCalendarEvidenceTests(unittest.TestCase):
         self.assertEqual(native['computerUse']['inputMethod'], 'paste+Return')
         self.assertEqual(native['productionSource']['gateway'], '7e3d10a93192fbc986441eccc8145122e5d2a696')
         self.assertEqual(native['productionSource']['plugin'], '7eac647af079a3d895c12da9720f5ef131c0efa8')
+
+    def test_current_reference_checker_accepts_only_the_sealed_tool_and_path(self):
+        spec = importlib.util.spec_from_file_location(
+            'client_acceptance_checker', ROOT / 'scripts/check-tool-acceptance-table.py',
+        )
+        checker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(checker)
+        with patch.object(checker, 'ROOT', self.root), patch.object(
+            checker, 'CATALOG', self.root / 'docs/tool-catalog.json',
+        ):
+            for kind in ('qq_pipeline', 'tim_client'):
+                cell = f'✅<br>`{evidence.REFERENCE}`'
+                self.assertIsNone(checker.evidence_reference_error(evidence.TOOL, cell, kind))
+                self.assertIsNotNone(checker.evidence_reference_error('bangumi.get_subject', cell, kind))
+                alias = evidence.REFERENCE.replace('.json', '-alias.json')
+                (self.root / alias).write_bytes((self.root / evidence.REFERENCE).read_bytes())
+                self.assertIsNotNone(checker.evidence_reference_error(
+                    evidence.TOOL, f'✅<br>`{alias}`', kind,
+                ))
 
     def test_actual_checkout_rejects_old_calendar_pixels_after_the_compact_source_change(self):
         with patch.object(receipts, '_git', wraps=ORIGINAL_GIT):
