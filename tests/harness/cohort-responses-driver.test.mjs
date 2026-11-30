@@ -73,11 +73,21 @@ function envelope(index) {
   };
 }
 
-function fixture({ mutate = () => {}, extraTool, override, toolResult, signal } = {}) {
+function fixture({
+  mutate = () => {},
+  extraTool,
+  override,
+  toolResult,
+  renderText = JSON.stringify({ artifact: { id: 'png-fixture', ...expected.png } }),
+  listFailure,
+  beforeTool = () => {},
+  signal,
+} = {}) {
   const calls = [],
     requests = [];
   const client = {
     async listTools() {
+      if (listFailure) throw listFailure;
       const tools = COHORT_TOOL_NAMES.map((name) => ({
         name,
         description: name,
@@ -89,17 +99,13 @@ function fixture({ mutate = () => {}, extraTool, override, toolResult, signal } 
     async callTool(request) {
       assert.deepEqual(request, { name: COHORT_TOOL_NAMES[calls.length], arguments: args });
       calls.push(request.name);
+      beforeTool();
       return (
         toolResult ??
         (calls.length === 1
           ? comparison()
           : {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({ artifact: { id: 'png-fixture', ...expected.png } }),
-                },
-              ],
+              content: [{ type: 'text', text: renderText }],
             })
       );
     },
@@ -250,4 +256,68 @@ test('checks answered facts against MCP and keeps reasoning and raw results out 
   await assert.rejects(forged.run(), /COHORT_PROVIDER_ANSWER_MISMATCH/u);
   assert.equal(forged.requests.length, 3);
   assert.deepEqual(forged.calls, COHORT_TOOL_NAMES);
+});
+
+test('malformed answer and artifact JSON produce only fixed errors at the correct phase', async () => {
+  const sentinel = 'synthetic-raw-json-marker';
+  for (const [options, message, requests] of [
+    [
+      {
+        mutate(response, index) {
+          if (index === 2) response.output[0].content[0].text = sentinel;
+        },
+      },
+      'COHORT_PROVIDER_ANSWER_INVALID',
+      3,
+    ],
+    [{ renderText: sentinel }, 'COHORT_ARTIFACT_PROOF_INVALID', 2],
+    [{ renderText: 'null' }, 'COHORT_ARTIFACT_PROOF_INVALID', 2],
+    [{ renderText: '{"artifact":{}}' }, 'COHORT_ARTIFACT_PROOF_INVALID', 2],
+  ]) {
+    const proof = fixture(options);
+    await assert.rejects(proof.run(), (error) => {
+      assert.equal(error.message, message);
+      assert.equal(Object.hasOwn(error, 'cause'), false);
+      assert(!error.stack.includes(sentinel));
+      return true;
+    });
+    assert.deepEqual(proof.calls, COHORT_TOOL_NAMES);
+    assert.equal(proof.requests.length, requests);
+  }
+});
+
+test('MCP SDK failures do not expose messages or causes or trigger further requests', async () => {
+  const failure = new Error('synthetic-sdk-message', { cause: new Error('synthetic-sdk-cause') });
+  const failedCall = {
+    beforeTool() {
+      throw failure;
+    },
+  };
+  for (const [options, message, requests, calls] of [
+    [{ listFailure: failure }, 'COHORT_MCP_CATALOG_FAILED', 0, []],
+    [failedCall, 'COHORT_MCP_CALL_FAILED', 1, [COHORT_TOOL_NAMES[0]]],
+  ]) {
+    const proof = fixture(options);
+    await assert.rejects(proof.run(), (error) => {
+      assert.equal(error.message, message);
+      assert.equal(Object.hasOwn(error, 'cause'), false);
+      return true;
+    });
+    assert.equal(proof.requests.length, requests);
+    assert.deepEqual(proof.calls, calls);
+  }
+});
+
+test('MCP cancellation keeps the workflow cancellation classification', async () => {
+  const controller = new AbortController();
+  const proof = fixture({
+    signal: controller.signal,
+    beforeTool() {
+      controller.abort();
+      throw new Error('synthetic-sdk-cancelled');
+    },
+  });
+  await assert.rejects(proof.run(), { message: 'COHORT_RESPONSES_CANCELLED' });
+  assert.equal(proof.requests.length, 1);
+  assert.deepEqual(proof.calls, [COHORT_TOOL_NAMES[0]]);
 });

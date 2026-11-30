@@ -29,6 +29,12 @@ with the MCP metadata, verifies that the child closed, and removes the
 temporary files. The cohort answer covers partial histograms and overlap
 within a single session. The older C04, A01 and C07 profiles remain terminal.
 
+Malformed model answer and renderer artifact JSON produce fixed errors for
+their respective phases. Failures from SDK catalog discovery or tool
+dispatch discard raw messages and causes. Cancellation during an SDK call
+keeps its own classification. Regression tests check the exact error and
+verify that the sequence stops without retry or a success receipt.
+
 A live provider deployment still needs an authorized endpoint and model
 entitlement, the exact Candidate review and create-once claim, and signed
 readback of model, MCP, and artifact evidence. The test is a protocol and
