@@ -117,6 +117,10 @@ export async function preflightCohortProvider({
   } catch {
     return { state: signal.aborted ? 'cancelled' : 'transport_failed' };
   }
+  if (signal.aborted) {
+    cancelBody(response);
+    return { state: 'cancelled' };
+  }
   if (response instanceof Response && response.status !== 200 && !response.redirected) {
     cancelBody(response);
     return { state: 'http_rejected', status: response.status };

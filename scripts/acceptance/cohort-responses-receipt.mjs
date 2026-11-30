@@ -43,6 +43,10 @@ const exact = (value, keys) =>
   typeof value === 'object' &&
   !Array.isArray(value) &&
   isDeepStrictEqual(Object.keys(value).sort(), [...keys].sort());
+const exactArray = (value, keys) =>
+  Array.isArray(value) &&
+  value.length === keys.length &&
+  isDeepStrictEqual(Object.keys(value), keys);
 
 const bindingFields = [
   'transport',
@@ -107,13 +111,11 @@ function validProof(proof, binding) {
     proof.descriptorsSha256 === binding.descriptorsSha256 &&
     digest(proof.artifactIdSha256) &&
     digest(proof.answerSha256) &&
-    Array.isArray(proof.toolsSha256) &&
-    proof.toolsSha256.length === 2 &&
-    Array.from(proof.toolsSha256).every(digest) &&
+    exactArray(proof.toolsSha256, ['0', '1']) &&
+    proof.toolsSha256.every(digest) &&
     proof.toolsSha256[0] !== proof.toolsSha256[1] &&
-    Array.isArray(proof.exchanges) &&
-    proof.exchanges.length === 3 &&
-    Array.from(proof.exchanges).every(
+    exactArray(proof.exchanges, ['0', '1', '2']) &&
+    proof.exchanges.every(
       (exchange) =>
         exact(exchange, exchangeFields) &&
         sizeWithin(exchange.requestBytes, COHORT_MAX_REQUEST_BYTES) &&

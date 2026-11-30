@@ -107,6 +107,12 @@ test('rejects incomplete, mixed, oversized or raw evidence before signing', () =
       delete proof.toolsSha256[1];
     },
     ({ proof }) => {
+      proof.exchanges.raw = 'array property outside the signed JSON';
+    },
+    ({ proof }) => {
+      proof.toolsSha256.raw = 'array property outside the signed JSON';
+    },
+    ({ proof }) => {
       proof.exchanges[1].requestIdSha256 = null;
     },
     ({ proof }) => {
