@@ -23,6 +23,7 @@ from acceptance.native_entity_page_evidence import native_page_evidence_sources
 from acceptance.native_g03_date_png_evidence import native_g03_evidence_sources
 from acceptance.native_relation_model_evidence import native_relation_model_evidence_sources
 from acceptance.cohort_responses_live_evidence import cohort_responses_live_evidence_sources
+from acceptance.local_discovery_evidence import local_discovery_evidence_sources
 from acceptance.signed_report_source_context import (
     catalog_bytes_for_signed_report, needs_original_context, validate_in_original_context,
 )
@@ -28091,6 +28092,8 @@ def model_mcp_e2e_sources(catalog: list[dict]) -> dict[str, set[str]]:
     for name, refs in native_g03_evidence_sources(ROOT, catalog, report_dir=LIVE_PROBE_DIR).items():
         sources.setdefault(name, set()).update(refs)
     for name, refs in native_relation_model_evidence_sources(ROOT, catalog, report_dir=LIVE_PROBE_DIR).items():
+        sources.setdefault(name, set()).update(refs)
+    for name, refs in local_discovery_evidence_sources(ROOT, report_dir=LIVE_PROBE_DIR).items():
         sources.setdefault(name, set()).update(refs)
     for name, refs in cohort_responses_live_evidence_sources(ROOT, report_dir=LIVE_PROBE_DIR).items():
         sources.setdefault(name, set()).update(refs)

@@ -2453,6 +2453,7 @@ function agentMcpProfileReviewReadyEnvironment(profile, overrides = {}) {
   const ciRunUrl = `https://github.com/PariyaProject/BangumiAgentKit/actions/runs/${ciRunId}`;
   const exactCiProfileIds = [
     'cohort-responses-mixed-coverage-v1',
+    'local-discovery-ties-completion-v1',
     'native-relation-safety-model-v1',
     NATIVE_G03_MODEL_PROFILE.id,
     NATIVE_PAGE_MODEL_PROFILE.id,
@@ -11473,5 +11474,100 @@ test('native relation model signed report is accepted through actual Harness dis
     }
   } finally {
     environment.cleanup(); fs.rmSync(harnessRoot, { recursive: true, force: true }); f.close();
+  }
+});
+
+test('local discovery uses the irreversible Harness latches and requires reconciliation to integrate', () => {
+  const profile = getAgentMcpProfileById('local-discovery-ties-completion-v1');
+  const { environment, reviewerId } = agentMcpProfileReviewReadyEnvironment(profile);
+  const bundle = 'f'.repeat(64);
+  const execute = (args) => environment.execute(args, { HARNESS_G04_BUNDLE_SHA256: bundle });
+  const args = ['--run', '95', '--pr', '42'];
+  const profileArgs = [...args, '--profile-id', profile.id];
+  const key = generateKeyPairSync('ed25519')
+    .publicKey.export({ type: 'spki', format: 'der' })
+    .toString('base64');
+  try {
+    const unclaimed = execute(['epoch:merge', ...args]);
+    assert.equal(unclaimed.status, 2);
+    assert.match(unclaimed.stderr, /^LOCAL_DISCOVERY_RECONCILIATION_REQUIRED:/u);
+    const claimArgs = [
+      'epoch:agent-mcp-profile-claim',
+      ...profileArgs,
+      '--bundle-sha256',
+      bundle,
+      '--reviewer-id',
+      reviewerId,
+      '--runner-public-key',
+      key,
+    ];
+    const claim = execute(claimArgs);
+    assert.equal(claim.status, 0, claim.stderr);
+    const { claimId } = JSON.parse(claim.stdout);
+    const dispatch = ['epoch:local-discovery-dispatch-check', ...args, '--claim-id', claimId];
+    assert.equal(JSON.parse(execute(dispatch).stdout).state, 'LOCAL_DISCOVERY_DISPATCH_CURRENT');
+    const claimedState = environment.readState();
+    fs.writeFileSync(environment.statePath, JSON.stringify({ ...claimedState, baseSha: sha('d') }));
+    assert.match(execute(dispatch).stderr, /^AGENT_MCP_PROFILE_CLAIM_STALE:/u);
+    fs.writeFileSync(environment.statePath, JSON.stringify(claimedState));
+    const result = execute([
+      'epoch:agent-mcp-profile-result',
+      ...profileArgs,
+      '--claim-id',
+      claimId,
+      '--state',
+      'INCONCLUSIVE',
+      '--diagnostics-json',
+      JSON.stringify({
+        schemaVersion: 1,
+        reasonCode: 'LOCAL_DISCOVERY_TOOL_CALL_INVALID',
+        checks: { invocationAttempted: true },
+        counters: {},
+      }),
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    const status = JSON.parse(execute(['epoch:agent-mcp-profile-status', ...profileArgs]).stdout);
+    assert.equal(status.state, 'INCONCLUSIVE');
+    assert.equal(status.disposition.retryAllowed, false);
+    assert.equal(
+      status.disposition.failureDiagnostics.reasonCode,
+      'LOCAL_DISCOVERY_TOOL_CALL_INVALID',
+    );
+    assert.equal(status.claim_label_present, true);
+    assert.equal(status.terminal_label_present, true);
+    assert.equal(execute(claimArgs).status, 2);
+    assert.equal(execute(dispatch).status, 2);
+  } finally {
+    environment.cleanup();
+  }
+});
+
+test('local discovery reconciles a claim label with missing identity without model execution', () => {
+  const profile = getAgentMcpProfileById('local-discovery-ties-completion-v1');
+  const { environment } = agentMcpProfileReviewReadyEnvironment(profile, {
+    repositoryLabels: {
+      [profile.claimLabelName]: {
+        name: profile.claimLabelName,
+        description: agentMcpProfileClaimLabelDescription(profile),
+      },
+    },
+  });
+  const args = ['--run', '95', '--pr', '42', '--profile-id', profile.id];
+  try {
+    const result = environment.execute(['epoch:agent-mcp-profile-reconcile-ambiguous', ...args]);
+    assert.equal(result.status, 0, result.stderr);
+    const status = JSON.parse(
+      environment.execute(['epoch:agent-mcp-profile-status', ...args]).stdout,
+    );
+    assert.equal(status.state, 'INCONCLUSIVE');
+    assert.equal(status.disposition.claimId, null);
+    assert.equal(
+      status.disposition.failureDiagnostics.reasonCode,
+      'LOCAL_DISCOVERY_AMBIGUOUS_LATCH_RECONCILED',
+    );
+    assert.equal(status.disposition.failureDiagnostics.checks.invocationStateUnknown, true);
+    assert.equal(status.disposition.retryAllowed, false);
+  } finally {
+    environment.cleanup();
   }
 });

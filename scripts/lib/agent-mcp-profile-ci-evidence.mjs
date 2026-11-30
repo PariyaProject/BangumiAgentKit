@@ -1,7 +1,9 @@
+import { LOCAL_DISCOVERY_PROFILE_ID } from './local-discovery-profile.mjs';
 import { COHORT_PROFILE_ID } from './cohort-responses-profile.mjs';
 
 const PROFILE_CI_RUN_EVIDENCE_IDS = new Set([
   COHORT_PROFILE_ID,
+  LOCAL_DISCOVERY_PROFILE_ID,
   'native-relation-safety-model-v1',
   'native-g03-date-png-model-v1',
   'native-entity-page-public-model-v1',

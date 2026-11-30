@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOCAL_DISCOVERY_DIAGNOSTICS } from './local-discovery-diagnostics.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REGISTRY_PATH = path.join(ROOT, 'scripts/acceptance/agent-mcp-profile-registry.json');
@@ -46,6 +47,8 @@ const PROFILE_DIAGNOSTIC_REASON_CODES = new Set([
   'G03_MODEL_AMBIGUOUS_LATCH_RECONCILED',
   'RELATION_MODEL_AMBIGUOUS_LATCH_RECONCILED',
   'COHORT_LIVE_AMBIGUOUS_LATCH_RECONCILED',
+  'LOCAL_DISCOVERY_AMBIGUOUS_LATCH_RECONCILED',
+  ...LOCAL_DISCOVERY_DIAGNOSTICS,
   'AGENT_MCP_PROCESS_OBSERVATION_FAILED',
   'AGENT_MCP_DIAGNOSTIC_PUBLICATION_FAILED',
   'AGENT_MCP_SUMMARY_OBSERVATION_FAILED',
