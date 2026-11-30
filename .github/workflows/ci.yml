@@ -121,6 +121,9 @@ jobs:
       - name: Verify exact cohort Responses workflow and stored PNG
         run: node --test tests/integration/cohort-responses-native.test.mjs
 
+      - name: Verify local discovery protocol bridge and stored PNG
+        run: node --test tests/integration/local-discovery-native.test.mjs
+
       - name: Run built SQLite runtime smoke
         run: pnpm smoke:runtime:sqlite
 
