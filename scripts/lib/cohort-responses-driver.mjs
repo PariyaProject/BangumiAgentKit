@@ -235,7 +235,12 @@ function readAnswer(item, expected) {
  * The caller owns transport and claim authority. This driver has no endpoint,
  * credentials, global fetch fallback, persistence, or retry.
  */
-export async function runCohortResponses({ client, post, signal: cancellation }) {
+export async function runCohortResponses({
+  client,
+  post,
+  expectedDescriptorsSha256,
+  signal: cancellation,
+}) {
   const signal = AbortSignal.any([
     AbortSignal.timeout(120000),
     ...(cancellation ? [cancellation] : []),
@@ -274,6 +279,9 @@ export async function runCohortResponses({ client, post, signal: cancellation })
     parameters: inputSchema,
     strict: false,
   }));
+  const descriptorsSha256 = digest(JSON.stringify(tools));
+  if (expectedDescriptorsSha256 !== undefined && expectedDescriptorsSha256 !== descriptorsSha256)
+    throw new Error('COHORT_MCP_DESCRIPTORS_MISMATCH');
   const args = cohortToolArguments();
   const history = [
     {
@@ -381,7 +389,7 @@ export async function runCohortResponses({ client, post, signal: cancellation })
     providerResponses: responseIds.size,
     exchanges,
     artifactIdSha256,
-    descriptorsSha256: digest(JSON.stringify(tools)),
+    descriptorsSha256,
     argumentsSha256: digest(JSON.stringify(args)),
     toolsSha256,
     answerSha256: readAnswer(item, facts),

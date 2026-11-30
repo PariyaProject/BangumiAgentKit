@@ -105,7 +105,7 @@ test('Agent/MCP profile registry is closed and immutable, including C03 exact ca
   assert.equal(getAgentMcpProfile('bangumi.get_person_activity', 'unknown'), null);
   assert.equal(getAgentMcpProfile('bangumi.get_subject_relations', PROFILE.argumentProfile), null);
   assert.equal(getAgentMcpProfileById('unknown-profile'), null);
-  assert.equal(listAgentMcpProfiles().length, 58);
+  assert.equal(listAgentMcpProfiles().length, 59);
   assert.deepEqual(getAgentMcpProfileById(RELATION_MODEL_PROFILE.id), RELATION_MODEL_PROFILE);
   assert.deepEqual(getAgentMcpProfileById(G03_MODEL_PROFILE.id), G03_MODEL_PROFILE);
   const r01TextProjection = getAgentMcpProfileById(

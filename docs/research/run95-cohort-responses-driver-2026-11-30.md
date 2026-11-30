@@ -59,8 +59,40 @@ binding. The verifier takes this context and the public key independently
 from its caller. The receipt carries no raw request, response, ID, key or
 image.
 
-The test uses a fixture binding and a temporary signing key. Live credit
-still requires a reviewed profile to derive the binding and key from the
-actual claim, dispatch the exact authenticated transport under the
-create-once gate, and verify the signed receipt against the terminal
-disposition. The fixture results add zero acceptance cells.
+The registry reserves a distinct paired workload
+`cohort-responses-mixed-coverage-v1` for the activation Epoch
+`run95-cohort-responses-first-live`. Its two ordered calls share a closed
+mixed-coverage source fixture. It has its own permanent claim label and
+cannot use any of the earlier A01, C04 or C07 latches.
+
+The runner's `--run 95 --execute-authorized` entry is for a reviewed
+activation PR and an explicitly authorized OpenAI API workload. The
+source Candidate must commit
+`docs/product/cohort-responses-live-attestation.json` with
+`schemaVersion: 1`, `kind: "cohort-responses-live-bundle-v1"`, and the
+SHA-256 of its built MCP bundle. It checks the tracked and built descriptors,
+the active review and exact CI, and then the single metadata preflight.
+The activation attestation is prepared from the actual activation build.
+The implementation Epoch leaves that future contract unspent.
+
+Under matching claim and signing-key readback, the runner permits one
+Responses workflow at the fixed OpenAI endpoint with at most three POSTs.
+The read-only Harness dispatch gate checks current Candidate, Base,
+aggregate CI, exact reviewer PASS, bundle and both latches before native
+execution and before each POST.
+The isolated native process uses synthetic Bangumi inputs. The owning
+process closes the MCP server and removes the temporary PNG before it
+publishes the signed receipt. A successful receipt binds the source
+Candidate, CI, reviewed claim, original artifact ID digest and decoded PNG.
+
+`--run 95 --reconcile` reads the existing result and permanent labels
+without dispatch. A lost create response grants zero execution authority.
+An uncertain terminal acknowledgement is checked against the retained
+report and irreversible result. A result tied to stale source can
+terminalize as inconclusive while retaining the unaccepted report digest.
+When recovery has already won the no-digest terminal result, the publishing
+process may remove its own regular report only after matching the claim,
+terminal readback, file identity and the SHA-256 it wrote.
+The acceptance generator checks terminal state, exact CI and source and
+signature provenance, and can add only the two corresponding Agent/MCP
+rows. The synthetic end-to-end tests add zero acceptance cells.

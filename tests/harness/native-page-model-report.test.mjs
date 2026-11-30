@@ -15,12 +15,14 @@ import { buildNativePageCodexArgs, inspectNativePageModelResult, runNativePagePr
 import { nativePageReportFixture } from './fixtures/native-page-report.mjs';
 import { G03_MODEL_PROFILE_ID } from '../../scripts/lib/native-g03-date-png-profile.mjs';
 import { RELATION_MODEL_PROFILE_ID } from '../../scripts/lib/native-relation-model-profile.mjs';
+import { COHORT_PROFILE_ID } from '../../scripts/lib/cohort-responses-profile.mjs';
 
 test('new closed native profile permits only Sol xhigh while preserving every legacy execution pin', () => {
   assert.equal(isNativeEntityPageProfile(getAgentMcpProfileById(P.id)), true);
   assert.equal(profileRequiresExactCiRunEvidence(P.id), true);
   assert.equal(profileExecutionModelMatches(P), true);
-  for (const entry of listAgentMcpProfiles().filter((p) => p.id !== P.id && p.id !== G03_MODEL_PROFILE_ID && p.id !== RELATION_MODEL_PROFILE_ID)) {
+  const successorIds = new Set([P.id, G03_MODEL_PROFILE_ID, RELATION_MODEL_PROFILE_ID, COHORT_PROFILE_ID]);
+  for (const entry of listAgentMcpProfiles().filter((profile) => !successorIds.has(profile.id))) {
     assert.equal(profileExecutionModelMatches(entry), true);
     assert.equal(profileExecutionModelMatches({ ...entry, model: 'gpt-6.1-sol', reasoningEffort: 'xhigh' }), false);
   }
