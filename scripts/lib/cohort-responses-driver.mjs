@@ -65,6 +65,14 @@ function serialize(value, limit, reason) {
   return body;
 }
 
+function parseJson(text, reason) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(reason);
+  }
+}
+
 async function readResponse(response, signal) {
   if (!(response instanceof Response)) throw new Error('COHORT_PROVIDER_RESPONSE_INVALID');
   const contentLength = Number(response.headers.get('content-length'));
@@ -149,12 +157,7 @@ function readCall(item, index, args, usedCalls) {
     Buffer.byteLength(item.arguments) > 4096
   )
     throw new Error('COHORT_PROVIDER_CALL_UNEXPECTED');
-  let parsed;
-  try {
-    parsed = JSON.parse(item.arguments);
-  } catch {
-    throw new Error('COHORT_PROVIDER_ARGUMENTS_INVALID');
-  }
+  const parsed = parseJson(item.arguments, 'COHORT_PROVIDER_ARGUMENTS_INVALID');
   if (!isDeepStrictEqual(parsed, args)) throw new Error('COHORT_PROVIDER_ARGUMENTS_INVALID');
   usedCalls.add(item.call_id);
   return {
@@ -222,7 +225,7 @@ function readComparison(result) {
 }
 
 function readArtifact(result) {
-  const { artifact } = JSON.parse(result.content[0].text);
+  const artifact = parseJson(result.content[0].text, 'COHORT_ARTIFACT_PROOF_INVALID')?.artifact;
   if (
     !validId(artifact?.id) ||
     artifact.mimeType !== 'image/png' ||
@@ -248,7 +251,7 @@ function readAnswer(item, expected) {
     Buffer.byteLength(item.content[0].text) > 2048
   )
     throw new Error('COHORT_PROVIDER_ANSWER_INVALID');
-  const answer = JSON.parse(item.content[0].text);
+  const answer = parseJson(item.content[0].text, 'COHORT_PROVIDER_ANSWER_INVALID');
   if (!isDeepStrictEqual(answer, expected)) throw new Error('COHORT_PROVIDER_ANSWER_MISMATCH');
   return digest(item.content[0].text);
 }
@@ -282,14 +285,28 @@ export async function runCohortResponses({ client, post, signal: cancellation })
   const checkCancellation = () => {
     if (signal.aborted) throw new Error('COHORT_RESPONSES_CANCELLED');
   };
+  const requestMcp = async (request, reason) => {
+    try {
+      return await request();
+    } catch {
+      checkCancellation();
+      throw new Error(reason);
+    }
+  };
   checkCancellation();
-  const listed = (await client.listTools({}, { signal, timeout: 5000 })).tools;
+  const listing = await requestMcp(
+    () => client.listTools({}, { signal, timeout: 5000 }),
+    'COHORT_MCP_CATALOG_FAILED',
+  );
+  checkCancellation();
+  const listed = listing?.tools;
   if (
+    !Array.isArray(listed) ||
+    listed.some((entry) => entry?.inputSchema?.type !== 'object') ||
     !isDeepStrictEqual(
       listed.map(({ name }) => name),
       COHORT_TOOL_NAMES,
-    ) ||
-    listed.some(({ inputSchema }) => inputSchema?.type !== 'object')
+    )
   )
     throw new Error('COHORT_MCP_CATALOG_MISMATCH');
   const tools = listed.map(({ description, inputSchema }, index) => ({
@@ -355,14 +372,18 @@ export async function runCohortResponses({ client, post, signal: cancellation })
     const { item, reasoning } = await readNext(false);
     const call = readCall(item, index, args, callIds);
     checkCancellation();
-    const result = await client.callTool({ name, arguments: structuredClone(args) }, undefined, {
-      signal,
-      timeout: 15000,
-    });
+    const result = await requestMcp(
+      () =>
+        client.callTool({ name, arguments: structuredClone(args) }, undefined, {
+          signal,
+          timeout: 15000,
+        }),
+      'COHORT_MCP_CALL_FAILED',
+    );
     checkCancellation();
     if (
-      result.isError === true ||
-      !Array.isArray(result.content) ||
+      result?.isError === true ||
+      !Array.isArray(result?.content) ||
       result.content.length !== 1 ||
       result.content[0]?.type !== 'text' ||
       typeof result.content[0].text !== 'string' ||
