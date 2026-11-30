@@ -4,10 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import {
-  LOCAL_DISCOVERY_DIAGNOSTICS,
-  localDiscoveryDiagnostic,
-} from '../lib/local-discovery-diagnostics.mjs';
+import { LOCAL_DISCOVERY_DIAGNOSTICS } from '../lib/agent-mcp-profile-claims.mjs';
+import { localDiscoveryDiagnostic } from '../lib/local-discovery-diagnostics.mjs';
 
 const file = fileURLToPath(import.meta.url);
 const limit = 64 * 1024;

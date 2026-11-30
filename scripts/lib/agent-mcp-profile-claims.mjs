@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOCAL_DISCOVERY_DIAGNOSTICS } from './local-discovery-diagnostics.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REGISTRY_PATH = path.join(ROOT, 'scripts/acceptance/agent-mcp-profile-registry.json');
@@ -42,6 +41,20 @@ const PROFILE_DIAGNOSTIC_CHECKS = new Set([
   'codexErrorCountsMatch',
   'safeWebSearchErrorClassification',
   'diagnosticPublished',
+]);
+export const LOCAL_DISCOVERY_DIAGNOSTICS = Object.freeze([
+  'LOCAL_DISCOVERY_EXECUTION_INCOMPLETE',
+  'LOCAL_DISCOVERY_CONFINED_EXECUTION_FAILED',
+  'LOCAL_DISCOVERY_CANCELLED',
+  'LOCAL_DISCOVERY_DISPATCH_STALE',
+  'LOCAL_DISCOVERY_TRANSPORT_FAILED',
+  'LOCAL_DISCOVERY_CHAT_RESPONSE_INVALID',
+  'LOCAL_DISCOVERY_TOOL_CALL_INVALID',
+  'LOCAL_DISCOVERY_MCP_CALL_FAILED',
+  'LOCAL_DISCOVERY_MCP_RESULT_INVALID',
+  'LOCAL_DISCOVERY_ANSWER_INVALID',
+  'LOCAL_DISCOVERY_NATIVE_ARTIFACT_INVALID',
+  'LOCAL_DISCOVERY_OBSERVATION_INVALID',
 ]);
 const PROFILE_DIAGNOSTIC_REASON_CODES = new Set([
   'G03_MODEL_AMBIGUOUS_LATCH_RECONCILED',
