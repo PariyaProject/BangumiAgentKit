@@ -1,17 +1,21 @@
-import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
-export const COHORT_MODEL = 'gpt-6.1-sol';
+import {
+  COHORT_MODEL,
+  COHORT_MAX_REQUEST_BYTES,
+  awaitCohortRequest,
+  cohortBytesSha256 as digest,
+  readCohortJsonResponse,
+} from './cohort-responses-http.mjs';
+
+export { COHORT_MODEL } from './cohort-responses-http.mjs';
 export const COHORT_TOOL_NAMES = Object.freeze([
   'bangumi.compare_subject_cohorts',
   'bangumi.render_subject_cohort_comparison',
 ]);
 const functionNames = COHORT_TOOL_NAMES.map((name) => name.replace('.', '_'));
-const maxRequestBytes = 512 * 1024;
-const maxResponseBytes = 256 * 1024;
 const maxToolBytes = 96 * 1024;
 const validId = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/u.test(value);
-const digest = (value) => createHash('sha256').update(value).digest('hex');
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const closedObject = (properties) => ({
   type: 'object',
@@ -70,38 +74,6 @@ function parseJson(text, reason) {
     return JSON.parse(text);
   } catch {
     throw new Error(reason);
-  }
-}
-
-async function readResponse(response, signal) {
-  if (!(response instanceof Response)) throw new Error('COHORT_PROVIDER_RESPONSE_INVALID');
-  const contentLength = Number(response.headers.get('content-length'));
-  if (!response.ok || response.redirected || !response.body || contentLength > maxResponseBytes) {
-    void response.body?.cancel().catch(() => {});
-    throw new Error('COHORT_PROVIDER_RESPONSE_REJECTED');
-  }
-  const reader = response.body.getReader();
-  const abortRead = () => void reader.cancel().catch(() => {});
-  signal.addEventListener('abort', abortRead, { once: true });
-  try {
-    const chunks = [];
-    let bytes = 0;
-    for (;;) {
-      if (signal.aborted) throw new Error();
-      const { done, value } = await reader.read();
-      if (signal.aborted) throw new Error();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > maxResponseBytes) throw new Error();
-      chunks.push(value);
-    }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
-  } catch {
-    abortRead();
-    throw new Error('COHORT_PROVIDER_RESPONSE_INVALID');
-  } finally {
-    signal.removeEventListener('abort', abortRead);
-    reader.releaseLock();
   }
 }
 
@@ -236,7 +208,10 @@ function readArtifact(result) {
     artifact.height > 4096
   )
     throw new Error('COHORT_ARTIFACT_PROOF_INVALID');
-  return { mimeType: artifact.mimeType, width: artifact.width, height: artifact.height };
+  return {
+    idSha256: digest(artifact.id),
+    png: { mimeType: artifact.mimeType, width: artifact.width, height: artifact.height },
+  };
 }
 
 function readAnswer(item, expected) {
@@ -254,23 +229,6 @@ function readAnswer(item, expected) {
   const answer = parseJson(item.content[0].text, 'COHORT_PROVIDER_ANSWER_INVALID');
   if (!isDeepStrictEqual(answer, expected)) throw new Error('COHORT_PROVIDER_ANSWER_MISMATCH');
   return digest(item.content[0].text);
-}
-
-async function postUntilAborted(post, body, signal) {
-  let abort;
-  const cancelled = new Promise((_, reject) => {
-    abort = () => reject(new Error('COHORT_RESPONSES_CANCELLED'));
-    signal.addEventListener('abort', abort, { once: true });
-  });
-  try {
-    const request = Promise.resolve().then(() => {
-      if (signal.aborted) throw new Error('COHORT_RESPONSES_CANCELLED');
-      return post(body, { signal });
-    });
-    return await Promise.race([request, cancelled]);
-  } finally {
-    signal.removeEventListener('abort', abort);
-  }
 }
 
 /**
@@ -326,7 +284,8 @@ export async function runCohortResponses({ client, post, signal: cancellation })
   const callIds = new Set(),
     responseIds = new Set(),
     itemIds = new Set(),
-    toolsSha256 = [];
+    toolsSha256 = [],
+    exchanges = [];
   const readNext = async (final) => {
     checkCancellation();
     const body = serialize(
@@ -353,21 +312,31 @@ export async function runCohortResponses({ client, post, signal: cancellation })
           : {}),
         input: history,
       },
-      maxRequestBytes,
+      COHORT_MAX_REQUEST_BYTES,
       'COHORT_PROVIDER_REQUEST_TOO_LARGE',
     );
     let response;
     try {
-      response = await postUntilAborted(post, body, signal);
+      response = await awaitCohortRequest(() => post(body, { signal }), signal);
     } catch {
       checkCancellation();
       throw new Error('COHORT_PROVIDER_REQUEST_FAILED');
     }
-    checkCancellation();
-    const envelope = await readResponse(response, signal);
-    return visibleItem(envelope, responseIds, itemIds);
+    const envelope = await readCohortJsonResponse(response, signal);
+    const item = visibleItem(envelope.value, responseIds, itemIds);
+    const requestId = response.headers.get('x-request-id');
+    exchanges.push({
+      requestBytes: Buffer.byteLength(body),
+      requestSha256: digest(body),
+      responseBytes: envelope.bytes,
+      responseSha256: envelope.sha256,
+      responseIdSha256: digest(envelope.value.id),
+      requestIdSha256: validId(requestId) ? digest(requestId) : null,
+    });
+    return item;
   };
   let facts;
+  let artifactIdSha256;
   for (const [index, name] of COHORT_TOOL_NAMES.entries()) {
     const { item, reasoning } = await readNext(false);
     const call = readCall(item, index, args, callIds);
@@ -392,7 +361,13 @@ export async function runCohortResponses({ client, post, signal: cancellation })
       throw new Error('COHORT_MCP_RESULT_INVALID');
     const output = serialize(result, maxToolBytes, 'COHORT_MCP_RESULT_TOO_LARGE');
     toolsSha256.push(digest(output));
-    facts = index === 0 ? readComparison(result) : { ...facts, png: readArtifact(result) };
+    if (index === 0) {
+      facts = readComparison(result);
+    } else {
+      const artifact = readArtifact(result);
+      facts.png = artifact.png;
+      artifactIdSha256 = artifact.idSha256;
+    }
     history.push(...reasoning, call, {
       type: 'function_call_output',
       call_id: call.call_id,
@@ -404,6 +379,9 @@ export async function runCohortResponses({ client, post, signal: cancellation })
   return {
     facts,
     providerResponses: responseIds.size,
+    exchanges,
+    artifactIdSha256,
+    descriptorsSha256: digest(JSON.stringify(tools)),
     argumentsSha256: digest(JSON.stringify(args)),
     toolsSha256,
     answerSha256: readAnswer(item, facts),

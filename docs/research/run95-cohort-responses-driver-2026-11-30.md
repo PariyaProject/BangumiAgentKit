@@ -35,7 +35,32 @@ dispatch discard raw messages and causes. Cancellation during an SDK call
 keeps its own classification. Regression tests check the exact error and
 verify that the sequence stops without retry or a success receipt.
 
-A live provider deployment still needs an authorized endpoint and model
-entitlement, the exact Candidate review and create-once claim, and signed
-readback of model, MCP, and artifact evidence. The test is a protocol and
-native execution proof and adds zero matrix cells.
+The optional preflight accepts an explicitly supplied credential and makes
+one read-only request to the official
+[model metadata endpoint](https://developers.openai.com/api/reference/resources/models/methods/retrieve)
+for [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+The lookup has an eight-second deadline, a 16 KiB body limit and redirect
+rejection. It returns only a fixed state, the public model ID on success,
+or the HTTP status on rejection. A missing credential results in zero
+requests. A successful lookup establishes model visibility for that
+credential. Responses availability, execution and charges require separate
+evidence.
+
+The native fixture test now signs and verifies a closed Ed25519 receipt.
+Three exchanges contribute request and received response body digests,
+byte counts and digests of their distinct IDs. The receipt also binds the
+exact descriptors, the two tool results and the checked final answer.
+After MCP closes, the inspector checks its completion counters and matches
+the sole local PNG to the renderer's artifact ID digest. It reads bounded
+regular files, rejects links and fully decodes the PNG before hashing it.
+The signature covers the transport classification and the expected
+claim, Candidate, Base, CI, source catalog, native descriptors and bundle
+binding. The verifier takes this context and the public key independently
+from its caller. The receipt carries no raw request, response, ID, key or
+image.
+
+The test uses a fixture binding and a temporary signing key. Live credit
+still requires a reviewed profile to derive the binding and key from the
+actual claim, dispatch the exact authenticated transport under the
+create-once gate, and verify the signed receipt against the terminal
+disposition. The fixture results add zero acceptance cells.
