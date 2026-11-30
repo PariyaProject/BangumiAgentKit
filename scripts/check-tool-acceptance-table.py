@@ -65,6 +65,9 @@ from acceptance.native_entity_page_evidence import (
 from acceptance.native_g03_date_png_evidence import (
     REPORT as NATIVE_G03_REPORT, native_g03_evidence_sources,
 )
+from acceptance.local_discovery_evidence import (
+    REPORT as LOCAL_DISCOVERY_REPORT, local_discovery_evidence_sources,
+)
 from acceptance.cohort_responses_live_evidence import (
     REPORT as COHORT_RESPONSES_REPORT, cohort_responses_live_evidence_sources,
 )
@@ -1401,7 +1404,8 @@ def evidence_reference_error(name: str, cell: str, kind: str,
                              native_sources: dict[str, set[str]] | None = None,
                              native_g03_sources: dict[str, set[str]] | None = None,
                              native_relation_sources: dict[str, set[str]] | None = None,
-                             cohort_responses_sources: dict[str, set[str]] | None = None) -> str | None:
+                             cohort_responses_sources: dict[str, set[str]] | None = None,
+                             local_discovery_sources: dict[str, set[str]] | None = None) -> str | None:
     mark = status_mark(cell)
     expected_mark = {
         'public': '◐', 'auth_denial': '✅', 'agent_mcp': '✅',
@@ -1445,6 +1449,14 @@ def evidence_reference_error(name: str, cell: str, kind: str,
             report = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             return f'{name}: live evidence report {relative_path} is invalid JSON'
+
+        if relative_path == LOCAL_DISCOVERY_REPORT:
+            sources = local_discovery_sources
+            if kind == 'agent_mcp' and sources is None:
+                sources = local_discovery_evidence_sources(ROOT)
+            if kind != 'agent_mcp' or relative_path not in (sources or {}).get(name, set()):
+                return f'{name}: local discovery receipt does not establish {kind} evidence for {name}'
+            continue
 
         if relative_path == COHORT_RESPONSES_REPORT:
             sources = cohort_responses_sources
@@ -1831,6 +1843,7 @@ def main() -> int:
     native_g03_sources = native_g03_evidence_sources(ROOT, catalog)
     native_relation_sources = native_relation_model_evidence_sources(ROOT, catalog)
     cohort_responses_sources = cohort_responses_live_evidence_sources(ROOT)
+    local_discovery_sources = local_discovery_evidence_sources(ROOT)
     for name, fields in rows.items():
         account_error = account_auth_reference_error(
             catalog[catalog_index[name]], fields[8], account_sources,
@@ -1863,6 +1876,7 @@ def main() -> int:
             reference_error = evidence_reference_error(
                 name, fields[index], kind, native_sources, native_g03_sources, native_relation_sources,
                 cohort_responses_sources,
+                local_discovery_sources,
             )
             if reference_error:
                 raise SystemExit(reference_error)

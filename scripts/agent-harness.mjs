@@ -119,6 +119,17 @@ import {
   validateCohortLiveReportFile,
 } from './acceptance/cohort-responses-live-report.mjs';
 import { profileExecutionModelMatches } from './lib/agent-mcp-execution-model.mjs';
+import {
+  LOCAL_DISCOVERY_PROFILE as LOCAL_DISCOVERY,
+  LOCAL_DISCOVERY_PROFILE_ID,
+  isLocalDiscoveryProfile,
+} from './lib/local-discovery-profile.mjs';
+import {
+  isLocalDiscoveryClaim,
+  localDiscoveryClaimDigest,
+  readLocalDiscoverySource,
+  validateLocalDiscoveryReportFile,
+} from './acceptance/local-discovery-report.mjs';
 import { G03_MODEL_PROFILE_ID, isG03ModelProfile } from './lib/native-g03-date-png-profile.mjs';
 import { validateG03ModelReportFile } from './acceptance/native-g03-date-png-report.mjs';
 import { readG03ModelBundleAttestation } from './lib/native-g03-date-png-gates.mjs';
@@ -945,6 +956,7 @@ Usage: pnpm harness <command> [options]
   epoch:g16-one-shot-run --run <issue>
   epoch:agent-mcp-profile-status --run <issue> --pr <number> --profile-id <id>
   epoch:cohort-responses-dispatch-check --run 95 --pr <number> --claim-id <id>
+  epoch:local-discovery-dispatch-check --run 95 --pr <number> --claim-id <id>
   epoch:agent-mcp-profile-reconcile-ambiguous --run <issue> --pr <number> --profile-id <id>
   epoch:agent-mcp-profile-claim --run <issue> --pr <number> --profile-id <id> --bundle-sha256 <sha> --reviewer-id <id> --runner-public-key <base64>
   epoch:agent-mcp-profile-result --run <issue> --pr <number> --profile-id <id> --claim-id <id> --state <INCONCLUSIVE|REPORT_WRITTEN> [--report-sha256 <sha>] [--diagnostics-json <allowlisted-json>]
@@ -2364,6 +2376,16 @@ function commandReviewResult(options) {
     });
   }
   const result = applyReviewResult(runResult.state, epochResult.state, { verdict, findings });
+  if (
+    verdict === 'PASS' &&
+    result.epoch.epoch_id === LOCAL_DISCOVERY.epochId &&
+    !['INCONCLUSIVE', 'REPORT_WRITTEN'].includes(
+      agentMcpProfileClaims(result.epoch)[LOCAL_DISCOVERY_PROFILE_ID]?.state,
+    )
+  ) {
+    result.epoch.next_action = 'RUN_LOCAL_DISCOVERY_AND_RECONCILE_BEFORE_MERGE';
+    result.run.next_action = 'RUN_LOCAL_DISCOVERY_BEFORE_MERGE';
+  }
   if (
     verdict === 'PASS' &&
     result.epoch.epoch_id === COHORT_PROFILE.epochId &&
@@ -4166,15 +4188,17 @@ function agentMcpProfileBundleMatches(
             renderSubjectCardV5ReportWithValidatorFix))) &&
       git('rev-parse', 'HEAD') === candidateSha &&
       computeMcpBundleSha256(root) === bundleSha256 &&
-      (profile?.id === COHORT_PROFILE_ID
-        ? readCohortSource(root, candidateSha).bundleSha256
-        : profile?.id === RELATION_MODEL_PROFILE_ID
-          ? readRelationModelBundleAttestation(root)
-          : profile?.id === G03_MODEL_PROFILE_ID
-            ? readG03ModelBundleAttestation(root)
-            : profile?.id === NATIVE_PAGE_PROFILE_ID
-              ? readNativePageBundleAttestation(root)
-              : readG26McpBundleAttestation(root)) === bundleSha256
+      (profile?.id === LOCAL_DISCOVERY_PROFILE_ID
+        ? readLocalDiscoverySource(root, candidateSha).bundleSha256
+        : profile?.id === COHORT_PROFILE_ID
+          ? readCohortSource(root, candidateSha).bundleSha256
+          : profile?.id === RELATION_MODEL_PROFILE_ID
+            ? readRelationModelBundleAttestation(root)
+            : profile?.id === G03_MODEL_PROFILE_ID
+              ? readG03ModelBundleAttestation(root)
+              : profile?.id === NATIVE_PAGE_PROFILE_ID
+                ? readNativePageBundleAttestation(root)
+                : readG26McpBundleAttestation(root)) === bundleSha256
     );
   } catch {
     return false;
@@ -4532,6 +4556,7 @@ function commandEpochAgentMcpProfileReconcileAmbiguous(options) {
   const g03ModelProfile = isG03ModelProfile(profile);
   const relationModelProfile = isRelationModelProfile(profile);
   const cohortLiveProfile = isCohortResponsesProfile(profile);
+  const localDiscoveryProfile = isLocalDiscoveryProfile(profile);
   if (
     Number(runNumber) !== 95 ||
     !Number.isSafeInteger(Number(prNumber)) ||
@@ -4541,11 +4566,12 @@ function commandEpochAgentMcpProfileReconcileAmbiguous(options) {
       !c03ActivityV2Profile &&
       !g03ModelProfile &&
       !relationModelProfile &&
-      !cohortLiveProfile)
+      !cohortLiveProfile &&
+      !localDiscoveryProfile)
   ) {
     throw new HarnessInvariantError(
       'AGENT_MCP_PROFILE_RECONCILE_INVALID',
-      'Ambiguous-latch reconciliation is limited to the registered Run #95 A01, P02 v2, C03 v2 and exact native G03, relation and cohort Responses profiles.',
+      'Ambiguous-latch reconciliation is limited to the registered Run #95 A01, P02 v2, C03 v2 and exact native G03, relation, cohort Responses and local discovery profiles.',
     );
   }
 
@@ -4897,13 +4923,15 @@ function commandEpochAgentMcpProfileReconcileAmbiguous(options) {
       ? 'A01_AGGREGATE_MATRIX_AMBIGUOUS_CLAIM_TERMINALIZED'
       : c03ActivityV2Profile
         ? 'C03_ACTIVITY_V2_AMBIGUOUS_LATCH_RECONCILED'
-        : cohortLiveProfile
-          ? 'COHORT_LIVE_AMBIGUOUS_LATCH_RECONCILED'
-          : relationModelProfile
-            ? 'RELATION_MODEL_AMBIGUOUS_LATCH_RECONCILED'
-            : g03ModelProfile
-              ? 'G03_MODEL_AMBIGUOUS_LATCH_RECONCILED'
-              : 'A01_AGGREGATE_MATRIX_AMBIGUOUS_LATCH_RECONCILED',
+        : localDiscoveryProfile
+          ? 'LOCAL_DISCOVERY_AMBIGUOUS_LATCH_RECONCILED'
+          : cohortLiveProfile
+            ? 'COHORT_LIVE_AMBIGUOUS_LATCH_RECONCILED'
+            : relationModelProfile
+              ? 'RELATION_MODEL_AMBIGUOUS_LATCH_RECONCILED'
+              : g03ModelProfile
+                ? 'G03_MODEL_AMBIGUOUS_LATCH_RECONCILED'
+                : 'A01_AGGREGATE_MATRIX_AMBIGUOUS_LATCH_RECONCILED',
     checks: { invocationStateUnknown: true },
     counters: {},
   });
@@ -5156,31 +5184,35 @@ function assertAgentMcpProfileClaimCurrent(profile, claim) {
   return { run, epoch, pr, latestReview };
 }
 
-function commandCohortResponsesDispatchCheck(options) {
+function commandSignedProfileDispatchCheck(options, profileId) {
+  const local = profileId === LOCAL_DISCOVERY_PROFILE_ID;
+  const prefix = local ? 'LOCAL_DISCOVERY' : 'COHORT_LIVE';
+  const matchesProfile = local ? isLocalDiscoveryProfile : isCohortResponsesProfile;
+  const matchesClaim = local ? isLocalDiscoveryClaim : isCohortLiveClaim;
+  const claimDigest = local ? localDiscoveryClaimDigest : cohortClaimDigest;
   ensureControlPlane();
   ensureCleanWorkingTree();
   const runNumber = required(options, 'run');
   const prNumber = required(options, 'pr');
   const claimId = required(options, 'claim-id');
-  const profile = getAgentMcpProfileById(COHORT_PROFILE_ID);
-  const claim = agentMcpProfileClaims(epochState(prNumber).state)[COHORT_PROFILE_ID];
+  const profile = getAgentMcpProfileById(profileId);
+  const claim = agentMcpProfileClaims(epochState(prNumber).state)[profileId];
   if (
     Number(runNumber) !== 95 ||
-    !isCohortResponsesProfile(profile) ||
-    !isCohortLiveClaim(claim) ||
+    !matchesProfile(profile) ||
+    !matchesClaim(claim) ||
     claim.state !== 'CLAIMED' ||
     claim.claimId !== claimId ||
     claim.prNumber !== Number(prNumber)
   )
     throw new HarnessInvariantError(
-      'COHORT_LIVE_DISPATCH_CLAIM_INVALID',
-      'The exact cohort claim is not dispatchable.',
+      `${prefix}_DISPATCH_CLAIM_INVALID`,
+      'The exact signed profile claim is not dispatchable.',
     );
   const { epoch } = assertAgentMcpProfileClaimCurrent(profile, claim);
   const labels = readAgentMcpProfileLabels();
   if (
-    canonicalHash(agentMcpProfileClaims(epoch)[COHORT_PROFILE_ID] ?? null) !==
-      canonicalHash(claim) ||
+    canonicalHash(agentMcpProfileClaims(epoch)[profileId] ?? null) !== canonicalHash(claim) ||
     !labels.some(
       (label) =>
         label.name === profile.claimLabelName &&
@@ -5189,14 +5221,16 @@ function commandCohortResponsesDispatchCheck(options) {
     labels.some((label) => label.name === agentMcpProfileTerminalLabelName(profile))
   )
     throw new HarnessInvariantError(
-      'COHORT_LIVE_DISPATCH_LATCH_CHANGED',
-      'The cohort claim or terminal latch changed.',
+      `${prefix}_DISPATCH_LATCH_CHANGED`,
+      'The signed profile claim or terminal latch changed.',
     );
-  print({ state: 'COHORT_LIVE_DISPATCH_CURRENT', claimSha256: cohortClaimDigest(claim) });
+  print({ state: `${prefix}_DISPATCH_CURRENT`, claimSha256: claimDigest(claim) });
 }
 
 function validateAgentMcpProfileReport(profile, claim, reportPath) {
   switch (profile.id) {
+    case LOCAL_DISCOVERY_PROFILE_ID:
+      return validateLocalDiscoveryReportFile(claim, root, reportPath);
     case COHORT_PROFILE_ID:
       return validateCohortLiveReportFile(claim, root, reportPath);
     case RELATION_MODEL_PROFILE_ID:
@@ -5619,6 +5653,7 @@ function commandEpochAgentMcpProfileResult(options) {
             G03_MODEL_PROFILE_ID,
             RELATION_MODEL_PROFILE_ID,
             COHORT_PROFILE_ID,
+            LOCAL_DISCOVERY_PROFILE_ID,
           ].includes(profile.id)
             ? acceptedReport.runnerReceiptSha256
             : canonicalHash(acceptedReport.report.runnerReceipt),
@@ -9675,18 +9710,22 @@ function assertG01QuerySubjectsOfflineProfileReconciledBeforeMerge(
   }
 }
 
-function assertCohortLiveReconciledBeforeMerge(epoch, runNumber, prNumber) {
-  const profile = getAgentMcpProfileById(COHORT_PROFILE_ID);
-  const disposition = agentMcpProfileClaims(epoch)[COHORT_PROFILE_ID];
+function assertSignedProfileReconciledBeforeMerge(epoch, runNumber, prNumber, profileId) {
+  const local = profileId === LOCAL_DISCOVERY_PROFILE_ID;
+  const prefix = local ? 'LOCAL_DISCOVERY' : 'COHORT_LIVE';
+  const matchesProfile = local ? isLocalDiscoveryProfile : isCohortResponsesProfile;
+  const matchesClaim = local ? isLocalDiscoveryClaim : isCohortLiveClaim;
+  const profile = getAgentMcpProfileById(profileId);
+  const disposition = agentMcpProfileClaims(epoch)[profileId];
   const latest = epoch.review_history?.at(-1);
   const fail = () => {
     throw new HarnessInvariantError(
-      'COHORT_LIVE_RECONCILIATION_REQUIRED',
-      'The activated cohort Responses Epoch requires the exact irreversible terminal result and current PASS.',
+      `${prefix}_RECONCILIATION_REQUIRED`,
+      'This signed profile requires the exact irreversible terminal result and current PASS.',
     );
   };
   if (
-    !isCohortResponsesProfile(profile) ||
+    !matchesProfile(profile) ||
     !agentMcpProfileClaimMatchesRegisteredProfile(profile, disposition, runNumber, prNumber) ||
     !['INCONCLUSIVE', 'REPORT_WRITTEN'].includes(disposition.state) ||
     disposition.reportWritten !== (disposition.state === 'REPORT_WRITTEN') ||
@@ -9708,11 +9747,11 @@ function assertCohortLiveReconciledBeforeMerge(epoch, runNumber, prNumber) {
     ['sourceCandidateSha', 'baseSha', 'ciSha', 'reviewerId', 'bundleSha256'].every(
       (key) => disposition[key] === null,
     ) &&
-    disposition.failureDiagnostics?.reasonCode === 'COHORT_LIVE_AMBIGUOUS_LATCH_RECONCILED' &&
+    disposition.failureDiagnostics?.reasonCode === `${prefix}_AMBIGUOUS_LATCH_RECONCILED` &&
     disposition.failureDiagnostics?.checks?.invocationStateUnknown === true;
   if (
     !recoveredUnknown &&
-    (!isCohortLiveClaim(disposition) ||
+    (!matchesClaim(disposition) ||
       disposition.baseSha !== epoch.base_sha ||
       !isAncestor(disposition.sourceCandidateSha, epoch.candidate_sha) ||
       !epoch.review_history.some(
@@ -9740,7 +9779,11 @@ function assertCohortLiveReconciledBeforeMerge(epoch, runNumber, prNumber) {
   )
     fail();
   if (disposition.state === 'REPORT_WRITTEN') {
-    const validated = validateCohortLiveReportFile(disposition, root);
+    const validated = validateAgentMcpProfileReport(
+      profile,
+      disposition,
+      path.join(root, profile.reportPath),
+    );
     if (
       !validated.passed ||
       validated.reportSha256 !== disposition.reportSha256 ||
@@ -9853,8 +9896,10 @@ function commandEpochMerge(options, { resumeBlocked = false } = {}) {
       'The Run Issue does not identify this PR as its active Epoch',
     );
   }
-  if (epoch.epoch_id === COHORT_PROFILE.epochId) {
-    assertCohortLiveReconciledBeforeMerge(epoch, runNumber, prNumber);
+  if (epoch.epoch_id === LOCAL_DISCOVERY.epochId || epoch.epoch_id === COHORT_PROFILE.epochId) {
+    const profileId =
+      epoch.epoch_id === LOCAL_DISCOVERY.epochId ? LOCAL_DISCOVERY_PROFILE_ID : COHORT_PROFILE_ID;
+    assertSignedProfileReconciledBeforeMerge(epoch, runNumber, prNumber, profileId);
     ensureCleanWorkingTree();
   } else if (epoch.epoch_id === RELATION_PROFILE.epochId) {
     assertRelationModelReconciledBeforeMerge(epoch, runNumber, prNumber);
@@ -10258,7 +10303,10 @@ const commands = {
   'epoch:g04-legacy-claim-reconcile': commandEpochG04LegacyClaimReconcile,
   'epoch:g16-one-shot-run': commandEpochG16OneShotRun,
   'epoch:agent-mcp-profile-status': commandEpochAgentMcpProfileStatus,
-  'epoch:cohort-responses-dispatch-check': commandCohortResponsesDispatchCheck,
+  'epoch:cohort-responses-dispatch-check': (options) =>
+    commandSignedProfileDispatchCheck(options, COHORT_PROFILE_ID),
+  'epoch:local-discovery-dispatch-check': (options) =>
+    commandSignedProfileDispatchCheck(options, LOCAL_DISCOVERY_PROFILE_ID),
   'epoch:agent-mcp-profile-reconcile-ambiguous': commandEpochAgentMcpProfileReconcileAmbiguous,
   'epoch:agent-mcp-profile-claim': commandEpochAgentMcpProfileClaim,
   'epoch:agent-mcp-profile-result': commandEpochAgentMcpProfileResult,

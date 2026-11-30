@@ -1148,6 +1148,8 @@
         "docs/research/run95-g14-query-subjects-v2-terminal-disposition-2026-10-19.md",
         "docs/research/run95-local-discovery-bridge-2026-11-30.md",
         "tests/integration/local-discovery-native.test.mjs",
+        "docs/research/run95-local-discovery-activation-2026-11-30.md",
+        "tests/harness/local-discovery-activation.test.mjs",
         "docs/research/run95-query-subjects-fresh-public-matrix-v2-contract-2026-10-19.md",
         "docs/research/run95-query-subjects-fresh-public-matrix-contract-2026-10-19.md",
         "docs/research/user-scenario-catalog.md",
@@ -1164,7 +1166,7 @@
         "docs/research/run95-g14-discovery-results-visual-polish-2026-10-19.md",
         "tests/render/discovery-results.test.ts"
       ],
-      "next_action": "PR #232 v1 and PR #233 v2 query_subjects profiles remain terminal INCONCLUSIVE/no-report/retry_allowed=false; never invoke either claim again or recreate them, and award no Agent/MCP matrix credit. The 2026-10-22 remediation found and corrected a deterministic event-contract mismatch in both runners: summarizeCodexEvents emits toolCalls[].name and state DONE, while the old predicate checked toolCalls[].tool. Synthetic JSONL regressions cover the canonical completed event and fail-closed wrong-name, non-DONE, MCP-error, and multiple-call cases. This correction itself makes no query and adds no matrix credit. G14 remains PARTIAL; any future query_subjects acceptance needs a genuinely distinct fixed input, profile ID, report path, and create-once Harness claim, and still cannot establish annual ranking or catalog completeness. See docs/research/run95-g14-query-subjects-v2-terminal-disposition-2026-10-19.md. The separate local discovery bridge verifies closed score ties, a completion proxy, partial coverage, and native PNG custody through scripted turns. It earns no model rows. Use a distinct reviewed local-model claim with exact scope, native bundle, and receipt admission before actual inference.",
+      "next_action": "PR #232 v1 and PR #233 v2 query_subjects profiles remain terminal INCONCLUSIVE/no-report/retry_allowed=false; never invoke either claim again or recreate them, and award no Agent/MCP matrix credit. The 2026-10-22 remediation found and corrected a deterministic event-contract mismatch in both runners: summarizeCodexEvents emits toolCalls[].name and state DONE, while the old predicate checked toolCalls[].tool. Synthetic JSONL regressions cover the canonical completed event and fail-closed wrong-name, non-DONE, MCP-error, and multiple-call cases. This correction itself makes no query and adds no matrix credit. G14 remains PARTIAL; any future query_subjects acceptance needs a genuinely distinct fixed input, profile ID, report path, and create-once Harness claim, and still cannot establish annual ranking or catalog completeness. See docs/research/run95-g14-query-subjects-v2-terminal-disposition-2026-10-19.md. The separate local discovery bridge verifies closed score ties, a completion proxy, partial coverage, and native PNG custody through scripted turns. It earns no model rows. The registered local-discovery-ties-completion-v1 activation needs exact independent review and the fresh permanent claim before inference. Only a signed terminal report and independent admission can establish the two Agent/MCP rows. See docs/research/run95-local-discovery-activation-2026-11-30.md.",
       "reopen_when": "Implementation, source coverage, user value, or a protected boundary changes.",
       "related_ids": []
     },

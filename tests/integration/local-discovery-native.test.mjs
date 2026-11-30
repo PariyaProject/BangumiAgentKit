@@ -11,6 +11,7 @@ import {
   runLocalDiscoveryChat,
 } from '../../scripts/lib/local-discovery-chat.mjs';
 import { runLocalDiscoveryNative } from '../../scripts/acceptance/local-discovery-native.mjs';
+import { runConfinedDiscovery } from '../../scripts/acceptance/local-discovery-worker.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('../../docs/tool-catalog.json', import.meta.url)));
 const tools = LOCAL_DISCOVERY_TOOLS.map((name) => catalog.find((entry) => entry.name === name));
@@ -85,7 +86,9 @@ test(
     await once(server, 'listening');
     try {
       const url = `http://127.0.0.1:${server.address().port}/api/chat`;
-      const result = await runLocalDiscoveryNative({
+      const runNative =
+        process.platform === 'darwin' ? runConfinedDiscovery : runLocalDiscoveryNative;
+      const result = await runNative({
         descriptorsSha256,
         post: (body, signal) => fetch(url, { method: 'POST', body, signal, redirect: 'error' }),
       });

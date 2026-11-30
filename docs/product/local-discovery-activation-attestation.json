@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "local-discovery-runtime-attestation-v1",
+  "bundleSha256": "83fd91807f6476edad0361155fe9ceb7b498fda9f0018cfae2e88529598236c5",
+  "descriptorsSha256": "b4bb0e237a294023cf81700b3653eecc5085f92d4b3e16aea06594e5d0cc4258",
+  "ollamaExecutableSha256": "4ef169fbba38c53e09facd977cd89b16301db67e50935a73128563f117e21d16",
+  "ollamaManifestSha256": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"
+}
