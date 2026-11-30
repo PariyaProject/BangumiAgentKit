@@ -1859,10 +1859,29 @@ function compactSubjectCohortResult(result: SubjectCohortComparisonResult): stri
     else if (facetLimit > 1) facetLimit -= 1;
     else if (facetCharacters > 4) facetCharacters = Math.floor(facetCharacters / 2);
     else if (includeRatingDiagnosticValues) includeRatingDiagnosticValues = false;
-    else
+    else if (rowLimit > 0) rowLimit = 0;
+    else {
+      // Keep the cohort order, coverage, and metric results. The structured
+      // result still carries the full queries and all per-subject rows.
+      const summary = JSON.stringify({
+        ...projection,
+        cohorts: projection.cohorts.map(({ query: _query, label, ...cohort }) => {
+          const name = clippedDisplayText(label, 16);
+          return { ...cohort, label: name.text, ...(name.clipped ? { labelTruncated: true } : {}) };
+        }),
+        metrics: projection.metrics.map(
+          ({ label: _label, sourceField: _sourceField, formula, ...metric }) => ({
+            ...metric,
+            ...(formula ? { formula: { id: formula.id, version: formula.version } } : {}),
+          }),
+        ),
+        mcpTextProjection: { ...projection.mcpTextProjection, queryDetailsOmittedFromText: true },
+      });
+      if (utf8Bytes(summary) <= MCP_TOOL_TEXT_MAX_UTF8_BYTES) return summary;
       throw new Error(
-        `Minimum cohort MCP text projection exceeded its byte limit (${utf8Bytes(text)} bytes)`,
+        `Minimum cohort MCP text projection exceeded its byte limit (${utf8Bytes(summary)} bytes)`,
       );
+    }
   }
 }
 

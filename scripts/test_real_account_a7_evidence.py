@@ -99,6 +99,7 @@ class RealAccountA7EvidenceTests(unittest.TestCase):
                 evidence.REFERENCE, page_compatibility.REFERENCE,
                 page_compatibility.SERIES_PRESENTER_REFERENCE,
                 page_compatibility.DISCOVERY_DATE_REFERENCE,
+                page_compatibility.COHORT_TEXT_REFERENCE,
             })
             self.assertNotIn('bangumi.get_my_profile', after)
             self.assertNotIn('bangumi.render_collection_progress', after)

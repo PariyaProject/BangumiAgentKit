@@ -1,0 +1,26 @@
+{
+  "schema": "bgk-cohort-mcp-text-account-compatibility/v1",
+  "priorReceiptSha256": "cc47be13f1e4d1a3c1f7eed1d847611db1ad51c34b7cbc951e43a737283a7310",
+  "priorRuntimeTreeSha256": "687487817dadc4d1d5baf9dc44659cedef379d5d1c37d8b440a8006227c06701",
+  "currentRuntimeTreeSha256": "b450646a737a9a9f576834b17da71309039422bb8d505b1d0f18784c7508bb1f",
+  "baseRevision": "a7328a403fa860320e11dba62724f64c6a3bf0a3",
+  "fixRevision": "8886f7881471f6cc8b9c371274845c99ea32659c",
+  "presenter": {
+    "gitBlob": "4543e89b2f0edf92eb02bb68aafd9cc2ca153c28",
+    "sha256": "9eceb6db1bec2e22ed5e73149030f9ba2a20ebb55e62aa663a8792aeb91c698e"
+  },
+  "compiledInventorySha256": "6a73df9430762f6a493ce4763eb6bcb0b35457ea72397ad9ccc798356d414c7b",
+  "compiledModules": 136,
+  "compiledComparison": {
+    "typescript": "5.9.3",
+    "builtModules": 209,
+    "sealedUnchanged": 136,
+    "changed": {
+      "apps/mcp/dist/result-presenter.js": {
+        "base": "e360e7769a0cb9d1e3ae67d2a65695aae93c520f2014dc899529642414076094",
+        "candidate": "8b57f2619318a4d9ec20703cf1a12eba4a50c41918df4d185a5ba8a7e09dc824"
+      }
+    }
+  },
+  "accountEvidenceAdded": 0
+}
