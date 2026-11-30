@@ -1,4 +1,5 @@
 """Offline falsification of the sealed real-client calendar import."""
+from collections import Counter
 import copy
 import hashlib
 import json
@@ -15,7 +16,10 @@ from source_snapshot_fixture import read_source_snapshot
 from acceptance import native_tim_calendar_evidence as evidence
 from acceptance import real_account_a1_evidence as receipts
 from acceptance import real_account_a3_evidence as shared
-from client_evidence import report_status, tool_client_e2e_sources
+from client_evidence import (
+    LEGACY_EXECUTED_REVISION, LEGACY_REPORT_PREFIX, historical_client_observations,
+    report_status, tool_client_e2e_sources,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL_GIT = receipts._git
@@ -252,6 +256,70 @@ class NativeTimCalendarEvidenceTests(unittest.TestCase):
         path = self.root / evidence.SOURCE_BUNDLE / 'source-files.json'
         path.write_bytes(path.read_bytes() + b' ')
         self.assertEqual(self.result(), ({}, {}))
+
+
+class HistoricalClientEvidenceTests(unittest.TestCase):
+    def test_archived_journeys_are_distinct_from_current_client_gates(self):
+        rows = historical_client_observations(ROOT)
+        self.assertEqual(len(rows), 36)
+        self.assertEqual(len({row.tool for row in rows}), 35)
+        self.assertNotIn('bangumi.search_subjects', {row.tool for row in rows})
+        self.assertEqual(Counter(row.output for row in rows), {
+            'astrbot_presentation': 22, 'bangumi_artifact': 8, 'text': 5,
+            'opened_bangumi_artifact': 1,
+        })
+        self.assertEqual({row.profile for row in rows if row.tool == evidence.TOOL},
+                         {'public-render/m1', 'native TIM 2026-11-05'})
+        catalog_path = ROOT / 'docs/tool-catalog.json'
+        self.assertEqual(tool_client_e2e_sources(
+            json.loads(catalog_path.read_bytes()), catalog_path=catalog_path,
+            report_dir=ROOT / 'docs/live-probes', root=ROOT,
+        ), ({}, {}))
+
+    def test_legacy_history_requires_original_path_and_bytes(self):
+        relative = LEGACY_REPORT_PREFIX + '.json'
+        with tempfile.TemporaryDirectory(prefix='bgk-client-archive-') as directory:
+            root = Path(directory)
+            report = root / relative
+            report.parent.mkdir(parents=True)
+            raw = (ROOT / relative).read_bytes()
+            alias = report.with_name(report.stem + '-alias.json')
+            alias.write_bytes(raw)
+            with patch.object(receipts, '_git', side_effect=lambda _, *args: ORIGINAL_GIT(ROOT, *args)):
+                self.assertEqual(historical_client_observations(root), [])
+                report.symlink_to(alias)
+                self.assertEqual(historical_client_observations(root), [])
+                report.unlink()
+                report.write_bytes(raw + b' ')
+                self.assertEqual(historical_client_observations(root), [])
+                report.write_bytes(raw)
+                self.assertEqual([row.report_path for row in historical_client_observations(root)],
+                                 [relative])
+
+    def test_legacy_catalog_and_native_tree_drift_fail_independently(self):
+        commands = {
+            ('show', LEGACY_EXECUTED_REVISION + ':docs/tool-catalog.json'): 1,
+            ('ls-tree', '-r', evidence.SOURCE_REVISION): 35,
+        }
+        for corrupt, expected in commands.items():
+            with self.subTest(command=corrupt):
+                def drift(root, *args):
+                    output = ORIGINAL_GIT(root, *args)
+                    return output + 'drift' if args[:len(corrupt)] == corrupt else output
+
+                with patch.object(receipts, '_git', side_effect=drift):
+                    self.assertEqual(len(historical_client_observations(ROOT)), expected)
+
+    def test_native_history_rejects_unsealed_observation(self):
+        original_read = receipts._read_regular
+
+        def drift(root, relative, *args):
+            raw = original_read(root, relative, *args)
+            return raw + b' ' if relative == evidence.BUNDLE + '/native-ui-evidence.json' else raw
+
+        with patch.object(receipts, '_read_regular', side_effect=drift):
+            rows = historical_client_observations(ROOT)
+            self.assertNotIn(evidence.REFERENCE, {row.report_path for row in rows})
 
 
 if __name__ == '__main__':

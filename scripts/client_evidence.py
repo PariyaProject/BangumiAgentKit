@@ -6,8 +6,12 @@ import hashlib
 import json
 import re
 from pathlib import Path
+import subprocess
+from typing import NamedTuple
 
-from acceptance.native_tim_calendar_evidence import native_tim_calendar_status
+from acceptance import native_tim_calendar_evidence as native
+from acceptance import real_account_a1_evidence as receipts
+from acceptance.real_account_a3_evidence import RUNTIME_PATHS
 
 
 REPORT_GLOB = 'pariya-agent-production-client-e2e-*.json'
@@ -150,7 +154,7 @@ def tool_client_e2e_sources(
         except (OSError, ValueError):
             continue
         if isinstance(report, dict) and report.get('schemaVersion') == 2:
-            qq_passed, tim_passed = native_tim_calendar_status(root, catalog, relative)
+            qq_passed, tim_passed = native.native_tim_calendar_status(root, catalog, relative)
         else:
             qq_passed, tim_passed = report_status(report, tool, catalog_sha256, current)
         if not qq_passed:
@@ -159,3 +163,88 @@ def tool_client_e2e_sources(
         if tim_passed:
             tim_sources.setdefault(name, set()).add(relative)
     return qq_sources, tim_sources
+
+
+LEGACY_ARCHIVE_REVISION = '5c3c2f49251773992bbb7240539f0844cefefe73'
+LEGACY_EXECUTED_REVISION = '3122225882cf5875fcf9b9a43bd42034f6f15324'
+LEGACY_REPORT_PREFIX = 'docs/live-probes/pariya-agent-production-client-e2e-2026-09-26'
+
+
+class HistoricalClientObservation(NamedTuple):
+    tool: str
+    profile: str
+    output: str
+    report_path: str
+
+
+def _legacy_client_history(root: Path) -> list[HistoricalClientObservation]:
+    try:
+        for revision in (LEGACY_ARCHIVE_REVISION, LEGACY_EXECUTED_REVISION):
+            receipts._git(root, 'merge-base', '--is-ancestor', revision, 'HEAD')
+        catalog_path = ':docs/tool-catalog.json'
+        catalog = receipts._git(root, 'show', LEGACY_EXECUTED_REVISION + catalog_path)
+        if catalog != receipts._git(root, 'show', LEGACY_ARCHIVE_REVISION + catalog_path):
+            return []
+        catalog_sha256 = hashlib.sha256(catalog.encode()).hexdigest()
+        by_name = {tool['name']: tool for tool in json.loads(catalog)}
+        tree = receipts._git(root, 'ls-tree', '-r', LEGACY_ARCHIVE_REVISION, '--', 'docs/live-probes')
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return []
+
+    observed = []
+    for entry in tree.splitlines():
+        metadata, relative = entry.split('	', 1)
+        if (not relative.startswith(LEGACY_REPORT_PREFIX) or not relative.endswith('.json')
+                or not metadata.startswith('100644 blob ')):
+            continue
+        try:
+            raw = receipts._read_regular(root, relative)
+            if raw != receipts._git(root, 'show', LEGACY_ARCHIVE_REVISION + ':' + relative).encode():
+                continue
+            report = json.loads(raw)
+            tool = report['tool']
+            if (report['gateway']['upstreamRevision'] != LEGACY_EXECUTED_REVISION
+                    or report_status(report, by_name[tool], catalog_sha256, by_name) != (True, True)):
+                continue
+            client = report['timClient']
+            output = client['imageOrigin'] if client['displayedImage'] else 'text'
+            observed.append(HistoricalClientObservation(tool, 'public-render/m1', output, relative))
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            continue
+    return observed
+
+
+def _native_calendar_history(root: Path) -> HistoricalClientObservation | None:
+    try:
+        raw = receipts._read_regular(root, native.REFERENCE)
+        if hashlib.sha256(raw).hexdigest() != native.IMPORT_SHA256:
+            return None
+        report = json.loads(raw)
+        for name, digest in report['evidenceFiles'].items():
+            raw = receipts._read_regular(root, name)
+            if hashlib.sha256(raw).hexdigest() != digest:
+                return None
+        for revision in (native.SOURCE_REVISION, report['compatibilityBasisRevision']):
+            receipts._git(root, 'merge-base', '--is-ancestor', revision, 'HEAD')
+            tree = receipts._git(root, 'ls-tree', '-r', revision, '--', *RUNTIME_PATHS).strip()
+            catalog = receipts._git(root, 'show', revision + ':docs/tool-catalog.json')
+            if (hashlib.sha256(tree.encode()).hexdigest() != report['runtimeTreeSha256']
+                    or hashlib.sha256(catalog.encode()).hexdigest() != report['catalogSha256']):
+                return None
+        # The observed phases, scope, and opened image are already reviewed and
+        # sealed together by the native importer. Only its version binding differs:
+        # the archive checks the two original trees, while the importer checks HEAD.
+        return HistoricalClientObservation(
+            native.TOOL, 'native TIM 2026-11-05', 'opened_bangumi_artifact', native.REFERENCE,
+        )
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+
+
+def historical_client_observations(root: Path) -> list[HistoricalClientObservation]:
+    """Return only sealed QQ+TIM pairs from their archived versions."""
+    observations = _legacy_client_history(root)
+    calendar = _native_calendar_history(root)
+    if calendar is not None:
+        observations.append(calendar)
+    return sorted(observations)
