@@ -5018,6 +5018,7 @@
         "scripts/acceptance/native_tim_calendar_evidence.py",
         "scripts/test_native_tim_calendar_evidence.py",
         "scripts/client_evidence.py",
+        "tests/harness/versioned-client-evidence.test.mjs",
         "docs/BANGUMI_TOOL_ACCEPTANCE_TASKS.md",
         "docs/live-probes/pariya-agent-production-client-e2e-2026-11-05-native-tim-calendar.json",
         "docs/research/run95-native-tim-calendar-import-2026-11-05.md",
