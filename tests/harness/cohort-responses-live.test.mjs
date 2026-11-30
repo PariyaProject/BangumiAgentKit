@@ -9,11 +9,28 @@ import {
   cohortTerminalMatches,
 } from '../../scripts/acceptance/admit-cohort-responses-live.mjs';
 import { COHORT_RESPONSES_PROFILE as P } from '../../scripts/lib/cohort-responses-profile.mjs';
+import { getAgentMcpProfileById } from '../../scripts/lib/agent-mcp-profile-claims.mjs';
+import { profileRequiresExactCiRunEvidence } from '../../scripts/lib/agent-mcp-profile-ci-evidence.mjs';
+import { profileExecutionModelMatches } from '../../scripts/lib/agent-mcp-execution-model.mjs';
 import { cohortBytesSha256 as sha } from '../../scripts/lib/cohort-responses-http.mjs';
 import { cohortClaimFixture } from '../fixtures/cohort-responses-claim.mjs';
 
 const visible = { state: 'model_visible', model: P.model };
 const reportDigest = sha('signed receipt');
+
+test('cohort registration requires exact Sol xhigh, calls, source mode and CI', () => {
+  const registered = getAgentMcpProfileById(P.id);
+  assert(profileExecutionModelMatches(registered));
+  assert(profileRequiresExactCiRunEvidence(P.id));
+  for (const changed of [
+    { model: 'gpt-6-luna' },
+    { reasoningEffort: 'max' },
+    { calls: P.calls.slice(0, 1) },
+    { networkMode: 'unbounded' },
+  ]) {
+    assert(!profileExecutionModelMatches({ ...registered, ...changed }));
+  }
+});
 
 function attempt() {
   const { gate, control, events, summary } = cohortClaimFixture();

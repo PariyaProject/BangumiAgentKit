@@ -24,7 +24,6 @@ import {
   validateCohortLiveReportFile,
   writeCohortLiveReport,
 } from './cohort-responses-live-report.mjs';
-import { runOwnedCohortNative } from './cohort-responses-native-run.mjs';
 
 const providerUrl = 'https://api.openai.com/v1/responses';
 const claimIdArgs = (pr) => ['--run', '95', '--pr', String(pr), '--profile-id', P.id];
@@ -343,12 +342,17 @@ async function liveMain(argv, signal) {
   const gate = readGate(snapshot.epoch);
   if (existsSync(target)) throw new Error('COHORT_LIVE_REPORT_ALREADY_EXISTS');
   const apiKey = process.env.OPENAI_API_KEY;
+  let runOwnedCohortNative;
   const preflight = async (signal) => {
     if (!apiKey) return { state: 'credential_missing' };
-    const { createFullMcpCatalog } = await import('../../apps/mcp/dist/catalog.js');
+    const [{ createFullMcpCatalog }, nativeRuntime] = await Promise.all([
+      import('../../apps/mcp/dist/catalog.js'),
+      import('./cohort-responses-native-run.mjs'),
+    ]);
     const descriptors = cohortProviderDescriptors(await createFullMcpCatalog());
     if (sha(JSON.stringify(descriptors)) !== gate.descriptorsSha256)
       throw new Error('COHORT_LIVE_RUNTIME_CATALOG_MISMATCH');
+    runOwnedCohortNative = nativeRuntime.runOwnedCohortNative;
     return preflightCohortProvider({ apiKey, signal });
   };
   return executeCohortOnce({
