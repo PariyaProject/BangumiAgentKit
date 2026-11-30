@@ -220,6 +220,7 @@ class CurrentCheckoutEntityPageCompatibilityTests(unittest.TestCase):
         for references in current.values():
             self.assertIn(evidence.SERIES_PRESENTER_REFERENCE, references)
             self.assertIn(evidence.DISCOVERY_DATE_REFERENCE, references)
+            self.assertIn(evidence.COHORT_TEXT_REFERENCE, references)
         self.assertEqual(union.real_account_read_sources(ROOT, catalog), current)
         self.assertEqual(evidence.prior.person_compatible_account_sources(ROOT, catalog), {})
         self.assertEqual(evidence.calendar.calendar_compatible_account_sources(ROOT, catalog), {})
@@ -228,7 +229,10 @@ class CurrentCheckoutEntityPageCompatibilityTests(unittest.TestCase):
     def test_presenter_successor_requires_exact_receipt_and_all_runtime_bytes(self):
         catalog = json.loads((ROOT / 'docs/tool-catalog.json').read_bytes())
         read = evidence._read
-        for reference in (evidence.SERIES_PRESENTER_REFERENCE, evidence.DISCOVERY_DATE_REFERENCE):
+        for reference in (
+            evidence.SERIES_PRESENTER_REFERENCE, evidence.DISCOVERY_DATE_REFERENCE,
+            evidence.COHORT_TEXT_REFERENCE,
+        ):
             def corrupt_receipt(root, name, *args):
                 raw = read(root, name, *args)
                 return raw + b'\n' if name == reference else raw

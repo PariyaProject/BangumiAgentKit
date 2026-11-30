@@ -32,6 +32,9 @@ DISCOVERY_DATE_RECEIPT_SHA256 = 'cc47be13f1e4d1a3c1f7eed1d847611db1ad51c34b7cbc9
 DISCOVERY_DATE_PATHS = (
     SERIES_PRESENTER_PATH, 'packages/discovery/src/compiler.ts', 'packages/discovery/src/engine.ts',
 )
+COHORT_TEXT_REFERENCE = 'docs/live-probes/run95-cohort-mcp-text-account-compatibility-2026-11-30.json'
+COHORT_TEXT_RECEIPT_SHA256 = 'a8b19cb28e472e04f63d3bc0b1e8bdcd4825f6499c5998b17ee9caf08a8f2621'
+COMPILED_PRESENTER = 'apps/mcp/dist/result-presenter.js'
 PARENT = calendar.PARENT
 TOOLS = calendar.TOOLS
 ADDED_SOURCE = 'packages/bangumi-openapi/src/native-collection-page-client.ts'
@@ -266,11 +269,51 @@ def _proof_matches(proof, inputs):
         return False
 
 
-def _discovery_date_source_matches(root, manifest, sources, runtime_package, inventory_sha):
+def _cohort_text_source_matches(root, manifest, sources, runtime_package, inventory_sha, prior_receipt):
+    raw = _read(root, COHORT_TEXT_REFERENCE, 4096)
+    if (hashlib.sha256(raw).hexdigest() != COHORT_TEXT_RECEIPT_SHA256
+            or not _fixed(root, {COHORT_TEXT_REFERENCE: COHORT_TEXT_RECEIPT_SHA256})):
+        return False
+    receipt = json.loads(raw)
+    base, fix = receipt['baseRevision'], receipt['fixRevision']
+    comparison = receipt['compiledComparison']
+    modules = comparison['changed']
+    prior_projection = prior_receipt['compiledComparison']
+    if (receipt['schema'] != 'bgk-cohort-mcp-text-account-compatibility/v1'
+            or receipt['priorReceiptSha256'] != DISCOVERY_DATE_RECEIPT_SHA256
+            or receipt['priorRuntimeTreeSha256'] != manifest['runtimeTreeSha256']
+            or receipt['compiledInventorySha256'] != inventory_sha
+            or receipt['compiledModules'] != 136 or receipt['accountEvidenceAdded'] != 0
+            or comparison['typescript'] != '5.9.3'
+            or comparison['builtModules'] != prior_projection['builtModules']
+            or comparison['sealedUnchanged'] != 136 or set(modules) != {COMPILED_PRESENTER}):
+        return False
+    changed = modules[COMPILED_PRESENTER]
+    if (changed['base'] != prior_projection['changed'][COMPILED_PRESENTER]['candidate']
+            or not re.fullmatch('[a-f0-9]{64}', changed['candidate'])
+            or changed['base'] == changed['candidate']):
+        return False
+    receipts._git(root, 'merge-base', '--is-ancestor', prior_receipt['fixRevision'], base)
+    receipts._git(root, 'merge-base', '--is-ancestor', fix, 'HEAD')
+    if receipts._git(root, 'rev-parse', fix + '^').strip() != base:
+        return False
+    if receipts._git(root, 'diff', '--name-only', base, fix, '--', *shared.RUNTIME_PATHS).splitlines() != [
+            SERIES_PRESENTER_PATH]:
+        return False
+    base_tree = receipts._git(root, 'ls-tree', '-r', base, '--', *shared.RUNTIME_PATHS).strip()
+    if hashlib.sha256(base_tree.encode()).hexdigest() != manifest['runtimeTreeSha256']:
+        return False
+    return shared._current_sources_match(
+        root, {**manifest, 'runtimeTreeSha256': receipt['currentRuntimeTreeSha256']},
+        {**sources, SERIES_PRESENTER_PATH: receipt['presenter']}, runtime_package,
+    )
+
+
+def _discovery_date_source_references(root, manifest, sources, runtime_package, inventory_sha):
     raw = _read(root, DISCOVERY_DATE_REFERENCE, 4096)
     if (hashlib.sha256(raw).hexdigest() != DISCOVERY_DATE_RECEIPT_SHA256
             or not _fixed(root, {DISCOVERY_DATE_REFERENCE: DISCOVERY_DATE_RECEIPT_SHA256})):
-        return False
+        return set()
     successor = json.loads(raw)
     base, fix = successor['baseRevision'], successor['fixRevision']
     comparison = successor['compiledComparison']
@@ -287,22 +330,25 @@ def _discovery_date_source_matches(root, manifest, sources, runtime_package, inv
             or set(comparison['changed']) != {
                 'apps/mcp/dist/result-presenter.js', 'packages/discovery/dist/compiler.js',
                 'packages/discovery/dist/engine.js'}):
-        return False
+        return set()
     receipts._git(root, 'merge-base', '--is-ancestor', base, fix)
     receipts._git(root, 'merge-base', '--is-ancestor', fix, 'HEAD')
     if tuple(receipts._git(root, 'diff', '--name-only', base, fix, '--', *shared.RUNTIME_PATHS).splitlines()) != DISCOVERY_DATE_PATHS:
-        return False
+        return set()
     base_tree = receipts._git(root, 'ls-tree', '-r', base, '--', *shared.RUNTIME_PATHS).strip()
     if hashlib.sha256(base_tree.encode()).hexdigest() != manifest['runtimeTreeSha256']:
-        return False
-    return shared._current_sources_match(
-        root, {**manifest, 'runtimeTreeSha256': successor['currentRuntimeTreeSha256']},
-        {**sources, **changed}, runtime_package,
-    )
+        return set()
+    manifest = {**manifest, 'runtimeTreeSha256': successor['currentRuntimeTreeSha256']}
+    sources = {**sources, **changed}
+    if shared._current_sources_match(root, manifest, sources, runtime_package):
+        return {DISCOVERY_DATE_REFERENCE}
+    if _cohort_text_source_matches(root, manifest, sources, runtime_package, inventory_sha, successor):
+        return {DISCOVERY_DATE_REFERENCE, COHORT_TEXT_REFERENCE}
+    return set()
 
 
 def _successor_source_references(root, manifest, sources, runtime_package, projection):
-    """Apply the existing seal through the two exact runtime successors."""
+    """Apply the existing seal through exact runtime successors."""
     raw = _read(root, SERIES_PRESENTER_REFERENCE, 4096)
     if (hashlib.sha256(raw).hexdigest() != SERIES_PRESENTER_RECEIPT_SHA256
             or not _fixed(root, {SERIES_PRESENTER_REFERENCE: SERIES_PRESENTER_RECEIPT_SHA256})):
@@ -333,9 +379,8 @@ def _successor_source_references(root, manifest, sources, runtime_package, proje
     sources = {**sources, SERIES_PRESENTER_PATH: successor['currentPresenter']}
     if shared._current_sources_match(root, manifest, sources, runtime_package):
         return {SERIES_PRESENTER_REFERENCE}
-    if _discovery_date_source_matches(root, manifest, sources, runtime_package, inventory_sha):
-        return {SERIES_PRESENTER_REFERENCE, DISCOVERY_DATE_REFERENCE}
-    return set()
+    references = _discovery_date_source_references(root, manifest, sources, runtime_package, inventory_sha)
+    return {SERIES_PRESENTER_REFERENCE, *references} if references else set()
 
 
 def entity_page_compatible_account_sources(root: Path, catalog: list[dict]) -> dict[str, set[str]]:
