@@ -3144,6 +3144,7 @@
         "docs/research/run95-a01-aggregate-cohort-offline-matrix-v2-contract-2026-10-19.md",
         "docs/research/run95-a01-aggregate-cohort-offline-matrix-v3-contract-2026-10-22.md",
         "docs/research/run95-cohort-mcp-text-boundary-2026-11-30.md",
+        "docs/research/run95-effective-mcp-surface-preflight-2026-11-30.md",
         "tests/integration/cohort-mcp-regression.test.ts",
         "docs/research/run95-codex-cli-mcp-event-shape-2026-10-22.md",
         "scripts/acceptance/run-g26-codex-agent-mcp.mjs",
