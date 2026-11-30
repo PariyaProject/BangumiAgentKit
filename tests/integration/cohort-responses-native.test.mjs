@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, lstat, readFile, realpath, rm } from 'node:fs/promises';
+import {
+  link,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,20 +19,22 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
+  inspectCohortNativeOutput,
+  signCohortResponsesReceipt,
+  verifyCohortResponsesReceipt,
+} from '../../scripts/acceptance/cohort-responses-receipt.mjs';
+import {
   COHORT_MODEL,
   COHORT_TOOL_NAMES,
   cohortToolArguments,
   runCohortResponses,
 } from '../../scripts/lib/cohort-responses-driver.mjs';
 
-const loadRenderer = createRequire(
-  new URL('../../packages/renderer/dist/index.js', import.meta.url),
-);
-const sharp = loadRenderer('sharp');
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const toolNames = COHORT_TOOL_NAMES.map((name) => name.replace('.', '_'));
 const args = cohortToolArguments();
 
-test('exact Responses contract drives real stdio comparison and decoded Chromium PNG', async () => {
+test('exact Responses contract signs the real stdio comparison and decoded Chromium PNG', async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'bgk-cohort-responses-')));
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -40,6 +51,8 @@ test('exact Responses contract drives real stdio comparison and decoded Chromium
     fixtureError,
     artifact,
     providerTools;
+  const exchanges = [];
+  const toolResultHashes = [];
   const http = createServer(async (req, res) => {
     try {
       assert.equal(req.method, 'POST');
@@ -83,6 +96,7 @@ test('exact Responses contract drives real stdio comparison and decoded Chromium
         assert.deepEqual(JSON.parse(previous[1].arguments), args);
         assert.equal(previous[2].type, 'function_call_output');
         assert.equal(previous[2].call_id, `call_${requests - 1}`);
+        toolResultHashes.push(sha256(previous[2].output));
         const result = JSON.parse(previous[2].output);
         if (requests === 1) {
           assert.equal(result.structuredContent.coverage.overlap.count, 1);
@@ -147,9 +161,19 @@ test('exact Responses contract drives real stdio comparison and decoded Chromium
         status: 'completed',
         output,
       };
+      const sent = JSON.stringify(envelope);
+      const requestId = `req_fixture_${requests}`;
+      exchanges.push({
+        requestBytes: bytes,
+        requestSha256: sha256(Buffer.concat(chunks)),
+        responseBytes: Buffer.byteLength(sent),
+        responseSha256: sha256(sent),
+        responseIdSha256: sha256(envelope.id),
+        requestIdSha256: sha256(requestId),
+      });
       requests++;
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(envelope));
+      res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': requestId });
+      res.end(sent);
     } catch (error) {
       fixtureError ??= error;
       res.writeHead(400).end();
@@ -181,24 +205,59 @@ test('exact Responses contract drives real stdio comparison and decoded Chromium
     assert.equal(proof.facts.sharedSubjectSd, 0);
     assert.equal(proof.facts.leftOnlySubjectSd, null);
     assert.equal(proof.facts.delta, null);
-    assert.equal(proof.toolsSha256.length, 2);
+    assert.deepEqual(proof.toolsSha256, toolResultHashes);
+    assert.deepEqual(proof.exchanges, exchanges);
     assert.match(proof.answerSha256, /^[a-f0-9]{64}$/u);
     assert.match(artifact.id, /^[a-zA-Z0-9_-]{1,128}$/u);
+    assert.equal(proof.artifactIdSha256, sha256(artifact.id));
     const pngPath = join(directory, artifact.id + '.png');
-    const stat = await lstat(pngPath);
-    assert(stat.isFile() && stat.nlink === 1 && stat.size <= 5_000_000);
-    const image = sharp(await readFile(pngPath));
-    const { width, height, format } = await image.metadata();
-    await image.stats();
-    assert.equal(format, 'png');
-    assert.deepEqual(proof.facts.png, { mimeType: 'image/png', width, height });
     await client.close();
-    assert.deepEqual(JSON.parse(await readFile(join(directory, 'complete.json'), 'utf8')), {
+    const native = await inspectCohortNativeOutput(directory, proof);
+    const pngBytes = await readFile(pngPath);
+    assert.equal(native.image.sha256, sha256(pngBytes));
+    assert.equal(native.image.bytes, pngBytes.length);
+    assert.deepEqual(native.counts, {
       attempt: 2,
       reads: 12,
       renders: 1,
       denied: 0,
     });
+    const binding = {
+      transport: 'fixture',
+      candidateSha: 'a'.repeat(40),
+      baseSha: 'b'.repeat(40),
+      bundleSha256: sha256('synthetic bundle'),
+      catalogSha256: sha256('synthetic catalog'),
+      descriptorsSha256: sha256(JSON.stringify(providerTools)),
+      claimSha256: sha256('synthetic receipt authority'),
+      ciRunId: '1',
+    };
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const signed = JSON.stringify(
+      signCohortResponsesReceipt({ binding, proof, native }, privateKey),
+    );
+    assert(verifyCohortResponsesReceipt(JSON.parse(signed), binding, publicKey));
+    for (const rawValue of [artifact.id, 'synthetic-reasoning-0', 'req_fixture_0', 'Test work']) {
+      assert(!signed.includes(rawValue));
+    }
+
+    const rejected = { message: 'COHORT_NATIVE_RECEIPT_INVALID' };
+    await assert.rejects(
+      inspectCohortNativeOutput(directory, {
+        ...proof,
+        artifactIdSha256: sha256('other artifact'),
+      }),
+      rejected,
+    );
+    const linked = join(directory, 'hardlink');
+    await link(pngPath, linked);
+    await assert.rejects(inspectCohortNativeOutput(directory, proof), rejected);
+    await unlink(pngPath);
+    await symlink(linked, pngPath);
+    await assert.rejects(inspectCohortNativeOutput(directory, proof), rejected);
+    await unlink(pngPath);
+    await writeFile(pngPath, 'corrupt image');
+    await assert.rejects(inspectCohortNativeOutput(directory, proof), rejected);
   } finally {
     await Promise.allSettled([
       client.close(),
