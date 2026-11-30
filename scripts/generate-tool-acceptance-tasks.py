@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from client_evidence import tool_client_e2e_sources
+from client_evidence import historical_client_observations, tool_client_e2e_sources
 from harness_control_codec import decode_control_state
 from acceptance.real_account_read_evidence import real_account_read_sources
 from acceptance.native_entity_page_evidence import native_page_evidence_sources
@@ -28339,6 +28339,8 @@ def main() -> None:
     qq_pipeline_sources_by_name, tim_client_sources_by_name = live_client_e2e_sources(catalog)
     qq_pipeline_e2e = set(qq_pipeline_sources_by_name)
     tim_client_e2e = set(tim_client_sources_by_name)
+    client_history = historical_client_observations(ROOT)
+    historical_client_count = len({item.tool for item in client_history})
     missing_source = sorted(name for name in names if name not in source)
     if missing_source:
         raise SystemExit('Missing test source references: ' + ', '.join(missing_source))
@@ -28424,6 +28426,28 @@ def main() -> None:
     lines.extend([
         f'- [ ] 仍待逐工具实测：QQ 管线 {len(catalog) - len(qq_pipeline_e2e)}/{len(catalog)}；TIM 客户端 {len(catalog) - len(tim_client_e2e)}/{len(catalog)}。',
         '',
+        '## 历史版本的真实 QQ/TIM 逐工具证据',
+        '',
+        f'已核验 {historical_client_count} 个不同工具、{len(client_history)} 份回执。每条均观察到真实 TIM 输入、QQ 消息管线完成和 TIM 回复显示。当前版本按工具的验收进度见上表。',
+        '',
+        '2026-09-26 的首次归档固定到提交 `5c3c2f49`，运行端为 `31222258` 的 `public-render/m1`。'
+        '`search_subjects` 在当时的目录中属于 `auth: optional`，因此未通过此匿名证据的资格校验。',
+        '2026-11-05 的封存回执绑定运行端 `bfe1229d` 和导入基准 `6e4512f5`。原生日历图在 TIM 中打开并检查了顶部和底部；'
+        '本次观察只覆盖当时的布局和输入。当前紧凑版日历的客户端验收仍待完成。',
+        '',
+        '| 历史 profile | 工具 | TIM 中观察到的输出 | 回执 |',
+        '| --- | --- | --- | --- |',
+    ])
+    history_outputs = {
+        'text': '文字',
+        'astrbot_presentation': '文字及 AstrBot 生成的图片',
+        'bangumi_artifact': '文字及 Bangumi 渲染图片',
+        'opened_bangumi_artifact': '文字及打开的 Bangumi 渲染图片',
+    }
+    for item in client_history:
+        lines.append(f'| {item.profile} | `{item.tool}` | {history_outputs[item.output]} | `{item.report_path}` |')
+    lines.extend([
+        '',
         '## 认证验收任务',
         '',
         '- [ ] 用真实 Bangumi OAuth 完成 `auth_start` → 回调 → `auth_status`。',
@@ -28441,7 +28465,7 @@ def main() -> None:
         '- [ ] 后续只在语音桥、模型 CLI、AstrBot 或 OneBot 媒体处理改动后重跑；本次单次成功不代表各种口音、近音词、时长和编码都已覆盖。',
         '- [ ] QQ 登录掉线率仍需长期观察；语音验收不代表掉线稳定性问题已解决。',
         '',
-        '说明：真人语音验收只证明一条真实 `record` 输入链路并获得准确回复；它与上方 96 个工具逐项的 QQ 管线/TIM 客户端列相互独立。本表中 `render_subject_overview` 的 1/96 客户端证据来自单作品信息卡文字+图片交互，不来自真人语音样本。',
+        '说明：真人语音验收只证明一条真实 `record` 输入链路并获得准确回复；它与上方 96 个工具逐项的 QQ 管线/TIM 客户端列相互独立。历史 `render_subject_overview` 的客户端回执来自单作品信息卡文字及图片交互。',
         '',
         '这份清单完成前，不再把“完整工具覆盖”简称为“所有工具都真实测试过”。',
     ])
@@ -28452,6 +28476,8 @@ def main() -> None:
                'auth_gate_pending': sum(item.get('auth') == 'required' and item['name'] not in auth_gate_denial_set for item in catalog),
                'agent_mcp_e2e': model_mcp_count, 'qq_pipeline_e2e': len(qq_pipeline_e2e),
                'tim_client_e2e': len(tim_client_e2e),
+               'historical_qq_tim_tools': historical_client_count,
+               'historical_qq_tim_observations': len(client_history),
                'g26_frontier_evidence': (
                    'partial_verified'
                    if (ROOT / CODEX_G26_REPORT_RELATIVE_PATH).is_file()

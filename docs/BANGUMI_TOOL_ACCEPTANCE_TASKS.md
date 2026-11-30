@@ -122,6 +122,52 @@
 
 - [ ] 仍待逐工具实测：QQ 管线 96/96；TIM 客户端 96/96。
 
+## 历史版本的真实 QQ/TIM 逐工具证据
+
+已核验 35 个不同工具、36 份回执。每条均观察到真实 TIM 输入、QQ 消息管线完成和 TIM 回复显示。当前版本按工具的验收进度见上表。
+
+2026-09-26 的首次归档固定到提交 `5c3c2f49`，运行端为 `31222258` 的 `public-render/m1`。`search_subjects` 在当时的目录中属于 `auth: optional`，因此未通过此匿名证据的资格校验。
+2026-11-05 的封存回执绑定运行端 `bfe1229d` 和导入基准 `6e4512f5`。原生日历图在 TIM 中打开并检查了顶部和底部；本次观察只覆盖当时的布局和输入。当前紧凑版日历的客户端验收仍待完成。
+
+| 历史 profile | 工具 | TIM 中观察到的输出 | 回执 |
+| --- | --- | --- | --- |
+| public-render/m1 | `bangumi.aggregate_subject_cohort` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-aggregate-subject-cohort.json` |
+| public-render/m1 | `bangumi.compare_subject_cohorts` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-compare-subject-cohorts.json` |
+| public-render/m1 | `bangumi.get_character` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-character.json` |
+| public-render/m1 | `bangumi.get_character_credit_integrity` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-character-credit-integrity.json` |
+| public-render/m1 | `bangumi.get_episode` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-episode.json` |
+| public-render/m1 | `bangumi.get_episode_guide` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-episode-guide.json` |
+| public-render/m1 | `bangumi.get_episode_integrity` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-episode-integrity.json` |
+| public-render/m1 | `bangumi.get_episodes` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-episodes.json` |
+| public-render/m1 | `bangumi.get_index` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get_index.json` |
+| public-render/m1 | `bangumi.get_latest_subject_revision` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-latest-subject-revision.json` |
+| public-render/m1 | `bangumi.get_person_profile` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-person-profile.json` |
+| public-render/m1 | `bangumi.get_revision` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-revision.json` |
+| public-render/m1 | `bangumi.get_revision_intelligence` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-revision-intelligence.json` |
+| public-render/m1 | `bangumi.get_series_watch_order` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-series-watch-order.json` |
+| public-render/m1 | `bangumi.get_subject` | 文字 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject.json` |
+| public-render/m1 | `bangumi.get_subject_cast` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-cast.json` |
+| public-render/m1 | `bangumi.get_subject_comparison` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-comparison.json` |
+| public-render/m1 | `bangumi.get_subject_identity` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-identity.json` |
+| public-render/m1 | `bangumi.get_subject_index_membership` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get_subject_index_membership.json` |
+| public-render/m1 | `bangumi.get_subject_overview` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-overview.json` |
+| public-render/m1 | `bangumi.get_subject_relations` | 文字 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-relations.json` |
+| public-render/m1 | `bangumi.get_subject_staff` | 文字 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-staff.json` |
+| public-render/m1 | `bangumi.get_subject_stats` | 文字 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-stats.json` |
+| public-render/m1 | `bangumi.get_subject_stats_history` | 文字 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-stats-history.json` |
+| public-render/m1 | `bangumi.get_subject_stats_intelligence` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-get-subject-stats-intelligence.json` |
+| public-render/m1 | `bangumi.list_revisions` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-list-revisions.json` |
+| public-render/m1 | `bangumi.query_subjects` | 文字及 AstrBot 生成的图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-query-subjects.json` |
+| native TIM 2026-11-05 | `bangumi.render_calendar` | 文字及打开的 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-11-05-native-tim-calendar.json` |
+| public-render/m1 | `bangumi.render_calendar` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-calendar.json` |
+| public-render/m1 | `bangumi.render_episode_guide` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-episode-guide.json` |
+| public-render/m1 | `bangumi.render_episode_integrity` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-episode-integrity.json` |
+| public-render/m1 | `bangumi.render_latest_subject_revision` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-latest-subject-revision.json` |
+| public-render/m1 | `bangumi.render_search` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-search.json` |
+| public-render/m1 | `bangumi.render_series_watch_order` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-series-watch-order.json` |
+| public-render/m1 | `bangumi.render_subject_overview` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26.json` |
+| public-render/m1 | `bangumi.render_subject_stats_intelligence` | 文字及 Bangumi 渲染图片 | `docs/live-probes/pariya-agent-production-client-e2e-2026-09-26-render-subject-stats-intelligence.json` |
+
 ## 认证验收任务
 
 - [ ] 用真实 Bangumi OAuth 完成 `auth_start` → 回调 → `auth_status`。
@@ -139,6 +185,6 @@
 - [ ] 后续只在语音桥、模型 CLI、AstrBot 或 OneBot 媒体处理改动后重跑；本次单次成功不代表各种口音、近音词、时长和编码都已覆盖。
 - [ ] QQ 登录掉线率仍需长期观察；语音验收不代表掉线稳定性问题已解决。
 
-说明：真人语音验收只证明一条真实 `record` 输入链路并获得准确回复；它与上方 96 个工具逐项的 QQ 管线/TIM 客户端列相互独立。本表中 `render_subject_overview` 的 1/96 客户端证据来自单作品信息卡文字+图片交互，不来自真人语音样本。
+说明：真人语音验收只证明一条真实 `record` 输入链路并获得准确回复；它与上方 96 个工具逐项的 QQ 管线/TIM 客户端列相互独立。历史 `render_subject_overview` 的客户端回执来自单作品信息卡文字及图片交互。
 
 这份清单完成前，不再把“完整工具覆盖”简称为“所有工具都真实测试过”。
