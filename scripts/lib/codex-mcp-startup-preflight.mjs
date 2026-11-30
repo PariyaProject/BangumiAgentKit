@@ -6,7 +6,7 @@ const MAX_OUTPUT_BYTES = 65536;
 const MAX_TIMEOUT_MS = 15000;
 const CLEANUP_TIMEOUT_MS = 250;
 
-function readStartupMetadata(args, { cwd, env, timeoutMs }) {
+function readStartupMetadata(args, { cwd, env, timeoutMs, signal }) {
   return new Promise((resolve) => {
     const child = spawn('codex', args, {
       cwd,
@@ -21,6 +21,7 @@ function readStartupMetadata(args, { cwd, env, timeoutMs }) {
     const finish = (metadata) => {
       clearTimeout(deadline);
       clearTimeout(cleanupTimeout);
+      signal?.removeEventListener('abort', stop);
       resolve(metadata);
     };
     const stop = () => {
@@ -51,11 +52,12 @@ function readStartupMetadata(args, { cwd, env, timeoutMs }) {
     child.stdout.once('error', stop);
     child.stderr.once('error', stop);
     child.once('error', stop);
-    child.once('close', (status, signal) => {
+    child.once('close', (status, exitSignal) => {
       finish(
-        stopping || signal ? null : { status, stdout: Buffer.concat(stdout).toString('utf8') },
+        stopping || exitSignal ? null : { status, stdout: Buffer.concat(stdout).toString('utf8') },
       );
     });
+    signal?.addEventListener('abort', stop, { once: true });
   });
 }
 
@@ -83,7 +85,7 @@ export function codexMcpToolLimitsOverride(server, names, limit) {
 /** Caller-owned startup overrides only. This command never invokes Codex exec. */
 export async function inspectCodexMcpStartup(
   overrides,
-  { cwd, env, timeoutMs = MAX_TIMEOUT_MS } = {},
+  { cwd, env, timeoutMs = MAX_TIMEOUT_MS, signal } = {},
 ) {
   if (
     !Array.isArray(overrides) ||
@@ -108,7 +110,8 @@ export async function inspectCodexMcpStartup(
     configSha256,
     cliVersion,
   });
-  if (process.platform === 'win32') return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
+  if (process.platform === 'win32' || signal?.aborted)
+    return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
   let metadata;
   try {
     metadata = await readStartupMetadata(
@@ -118,7 +121,7 @@ export async function inspectCodexMcpStartup(
         '--strict-config',
         ...overrides.flatMap((override) => ['--config', override]),
       ],
-      { cwd, env, timeoutMs },
+      { cwd, env, timeoutMs, signal },
     );
   } catch {
     return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');

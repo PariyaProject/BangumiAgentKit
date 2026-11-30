@@ -15,10 +15,13 @@ the ordered list, the CLI version on success, and a closed result code. A
 missing CLI, invalid metadata, unsupported flag, timeout or output overflow
 returns unavailable. Treat rejected or unavailable metadata as insufficient
 evidence for a future claim. The helper uses an owned POSIX process group and
-stops it on timeout or output overflow, including wrappers that ignore
-SIGTERM. The deadline is 15 seconds with a bounded 250 ms cleanup wait. The
-helper returns unavailable on Windows. Preserve the existing requirements for isolated
-execution, the exact exposed tools and independent source evidence.
+stops it on timeout, output overflow or cancellation, including wrappers
+that ignore SIGTERM. Pass the caller's AbortSignal and await cleanup. The
+verification command handles SIGINT and SIGTERM, cancels the active child
+group and removes its temporary directory before exiting. The deadline is
+15 seconds with a bounded 250 ms cleanup wait. The helper returns unavailable
+on Windows. Preserve the existing requirements for isolated execution, the
+exact exposed tools and independent source evidence.
 
 Run the exact historical override regression with an installed Codex CLI:
 
