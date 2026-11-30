@@ -6,7 +6,11 @@ const MAX_OUTPUT_BYTES = 65536;
 const MAX_TIMEOUT_MS = 15000;
 const CLEANUP_TIMEOUT_MS = 250;
 
-function readStartupMetadata(args, { cwd, env, timeoutMs, signal }) {
+export async function runBoundedCodex(args, { cwd, env, timeoutMs = MAX_TIMEOUT_MS, signal }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS)
+    throw new TypeError('MCP_STARTUP_TIMEOUT_INVALID');
+  if (process.platform === 'win32' || signal?.aborted) return null;
+
   return new Promise((resolve) => {
     const child = spawn('codex', args, {
       cwd,
@@ -114,7 +118,7 @@ export async function inspectCodexMcpStartup(
     return result('STRICT_STARTUP_CONFIG_UNAVAILABLE');
   let metadata;
   try {
-    metadata = await readStartupMetadata(
+    metadata = await runBoundedCodex(
       [
         'app-server',
         '--print-startup-config',
